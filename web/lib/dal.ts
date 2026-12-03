@@ -18,7 +18,7 @@ export const getSession = cache(async () => {
 
   const response = await apiFetch("/me", { headers: authorized(token) });
   if (response.status === 401) return null;
-  if (!response.ok) throw new Error("Не удалось проверить сессию");
+  if (!response.ok) throw new Error("Could not verify your session");
 
   const user: CurrentUser = await response.json();
   return { user, token };

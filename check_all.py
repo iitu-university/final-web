@@ -177,7 +177,7 @@ def run(checks, api, web):
                      and response.headers.get("referrer-policy") == "strict-origin-when-cross-origin", response.status_code)
     missing_page = web.get(f"/courses/{course_id}")
     checks.check("UI-01 missing course page returns 404",
-                 missing_page.status_code == 404 and "Курс не найден" in missing_page.text, missing_page.status_code)
+                 missing_page.status_code == 404 and "Course not found" in missing_page.text, missing_page.status_code)
     protected = web.get("/my-courses")
     checks.check("FR-04 guest redirect preserves destination",
                  protected.is_redirect and "next=%2Fmy-courses" in protected.headers.get("location", ""),

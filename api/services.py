@@ -17,7 +17,11 @@ login_lock = Lock()
 
 
 class ServiceError(Exception):
-    def __init__(self, code, message, *, retry_after=None):
+    code: str
+    message: str
+    retry_after: int | None
+
+    def __init__(self, code: str, message: str, *, retry_after: int | None = None) -> None:
         super().__init__(message)
         self.message = message
         self.code = code
@@ -26,14 +30,14 @@ class ServiceError(Exception):
 
 def require_user(user):
     if user is None:
-        raise ServiceError("authentication-required", "Войдите в аккаунт")
+        raise ServiceError("authentication-required", "Log in to your account")
     return user
 
 
 def require_admin(user):
     user = require_user(user)
     if user.role != "admin":
-        raise ServiceError("forbidden", "Недостаточно прав")
+        raise ServiceError("forbidden", "Access denied")
     return user
 
 
@@ -44,7 +48,7 @@ def can_access_student(user, student_id):
 def require_student_access(user, student_id):
     require_user(user)
     if not can_access_student(user, student_id):
-        raise ServiceError("forbidden", "Недостаточно прав")
+        raise ServiceError("forbidden", "Access denied")
 
 
 def commit(db, errors):
@@ -60,14 +64,14 @@ def commit(db, errors):
 
 
 EMAIL_ERRORS = {
-    "students_email_key": ("email-taken", "Этот e-mail уже используется"),
-    "users_email_key": ("email-taken", "Этот e-mail уже используется"),
+    "students_email_key": ("email-taken", "This email address is already in use"),
+    "users_email_key": ("email-taken", "This email address is already in use"),
 }
 
 
 def create_student(db, email, name):
     if db.scalar(select(User.id).where(User.email == email)) is not None:
-        raise ServiceError("email-taken", "Этот e-mail уже используется")
+        raise ServiceError("email-taken", "This email address is already in use")
     student = Student(email=email, name=name)
     db.add(student)
     commit(db, EMAIL_ERRORS)
@@ -99,13 +103,13 @@ def login(db, email, password):
         failures = [attempt for attempt in login_events.get(email, []) if attempt > now - LOGIN_WINDOW_SECONDS]
         if len(failures) >= LOGIN_FAILURE_LIMIT:
             retry = max(1, ceil(failures[0] + LOGIN_WINDOW_SECONDS - now))
-            raise ServiceError("rate-limited", "Слишком много попыток входа", retry_after=retry)
+            raise ServiceError("rate-limited", "Too many login attempts", retry_after=retry)
         user = db.scalar(select(User).where(User.email == email)) if len(email) <= 254 else None
         valid = password_hash.verify(password[:128], user.password_hash if user else DUMMY_HASH)
         if user is None or len(password) > 128 or not valid:
             login_events[email] = [*failures, monotonic()]
             login_events.move_to_end(email)
-            raise ServiceError("invalid-credentials", "Неверный e-mail или пароль")
+            raise ServiceError("invalid-credentials", "Incorrect email or password")
         login_events.pop(email, None)
         return user
 
@@ -148,7 +152,7 @@ def list_courses(db, *, level=None, is_elective=None, q=None, sort="popular", pa
 def get_course(db, course_id):
     row = db.execute(course_query().where(Course.id == course_id)).one_or_none()
     if row is None:
-        raise ServiceError("course-not-found", "Курс не найден")
+        raise ServiceError("course-not-found", "Course not found")
     return CourseRecord(*row)
 
 
@@ -161,14 +165,14 @@ def courses_by_id(db, ids):
 def create_course(db, fields):
     course = Course(**fields)
     db.add(course)
-    commit(db, {"courses_pkey": ("course-id-taken", "Курс с таким идентификатором уже существует")})
+    commit(db, {"courses_pkey": ("course-id-taken", "A course with this ID already exists")})
     return CourseRecord(course, 0)
 
 
 def update_course(db, course_id, fields):
     result = db.execute(update(Course).where(Course.id == course_id).values(**fields).returning(Course.id))
     if result.scalar_one_or_none() is None:
-        raise ServiceError("course-not-found", "Курс не найден")
+        raise ServiceError("course-not-found", "Course not found")
     db.commit()
     return get_course(db, course_id)
 
@@ -179,10 +183,10 @@ def delete_course(db, course_id):
     except IntegrityError as error:
         db.rollback()
         if error.orig.diag.constraint_name == "enrollments_course_id_fkey":
-            raise ServiceError("course-has-enrollments", "На курс уже записаны студенты") from None
+            raise ServiceError("course-has-enrollments", "Students are enrolled in this course") from None
         raise
     if removed is None:
-        raise ServiceError("course-not-found", "Курс не найден")
+        raise ServiceError("course-not-found", "Course not found")
     db.commit()
 
 
@@ -192,7 +196,7 @@ def like_course(db, user, course_id):
         update(Course).where(Course.id == course_id).values(likes=Course.likes + 1).returning(Course.id),
     )
     if updated is None:
-        raise ServiceError("course-not-found", "Курс не найден")
+        raise ServiceError("course-not-found", "Course not found")
     db.commit()
     return get_course(db, course_id)
 
@@ -201,7 +205,7 @@ def get_student(db, user, student_id):
     require_student_access(user, student_id)
     student = db.get(Student, student_id)
     if student is None:
-        raise ServiceError("student-not-found", "Студент не найден")
+        raise ServiceError("student-not-found", "Student not found")
     return student
 
 
@@ -210,9 +214,9 @@ def enroll(db, user, student_id, course_id):
     entry = Enrollment(student_id=student_id, course_id=course_id)
     db.add(entry)
     commit(db, {
-        "enrollments_course_id_student_id_key": ("already-enrolled", "Вы уже записаны на этот курс"),
-        "enrollments_student_id_fkey": ("student-not-found", "Студент не найден"),
-        "enrollments_course_id_fkey": ("course-not-found", "Курс не найден"),
+        "enrollments_course_id_student_id_key": ("already-enrolled", "You are already enrolled in this course"),
+        "enrollments_student_id_fkey": ("student-not-found", "Student not found"),
+        "enrollments_course_id_fkey": ("course-not-found", "Course not found"),
     })
     return entry
 
@@ -221,11 +225,11 @@ def cancel_enrollment(db, user, enrollment_id):
     require_user(user)
     entry = db.get(Enrollment, enrollment_id)
     if entry is None:
-        raise ServiceError("enrollment-not-found", "Запись не найдена")
+        raise ServiceError("enrollment-not-found", "Enrollment not found")
     require_student_access(user, entry.student_id)
     removed = db.scalar(delete(Enrollment).where(Enrollment.id == enrollment_id).returning(Enrollment.id))
     if removed is None:
-        raise ServiceError("enrollment-not-found", "Запись не найдена")
+        raise ServiceError("enrollment-not-found", "Enrollment not found")
     db.commit()
 
 

@@ -9,7 +9,7 @@ export function LikeButton({ courseId }: { courseId: string }) {
   return (
     <form action={action}>
       <Button type="submit" variant="outline" aria-busy={pending} disabled={pending}>
-        {pending ? "Сохраняем…" : "Лайк"}
+        {pending ? "Saving…" : "Like"}
       </Button>
       {state?.error && <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-400">{state.error}</p>}
     </form>

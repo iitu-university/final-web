@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 from starlette.exceptions import HTTPException
+from starlette.middleware.base import RequestResponseEndpoint
 
 import auth
 import counter
@@ -20,7 +21,7 @@ from schemas import (
 )
 
 app = FastAPI(
-    title="Каталог курсов",
+    title="Course Catalog",
     docs_url=None if settings.production else "/docs",
     redoc_url=None if settings.production else "/redoc",
     openapi_url=None if settings.production else "/openapi.json",
@@ -34,7 +35,7 @@ app.add_exception_handler(OperationalError, problem.handle_database_error)
 
 
 @app.middleware("http")
-async def handle_unexpected_error(request: Request, call_next):
+async def handle_unexpected_error(request: Request, call_next: RequestResponseEndpoint) -> Response:
     try:
         return await call_next(request)
     except Exception as error:

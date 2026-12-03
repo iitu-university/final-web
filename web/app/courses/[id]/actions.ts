@@ -15,10 +15,10 @@ export async function like(courseId: string): Promise<ActionState> {
   try {
     response = await apiFetch(`${path}/like`, { method: "POST", headers: authorized(token) });
   } catch {
-    return { error: "Сервис временно недоступен." };
+    return { error: "The service is temporarily unavailable." };
   }
   if (response.status === 401) redirect(loginPath(path, true));
-  if (!response.ok) return { error: (await readProblem(response)).detail ?? "Не удалось поставить лайк." };
+  if (!response.ok) return { error: (await readProblem(response)).detail ?? "Could not like the course." };
   revalidatePath(path);
   return {};
 }
@@ -30,7 +30,7 @@ export async function enroll(
   const { user, token } = await verifySession(path);
   const studentId = user.role === "admin" ? Number(form.get("studentId")) : user.studentId;
   if (studentId === null || !Number.isSafeInteger(studentId) || studentId < 1) {
-    return { error: "Укажите идентификатор студента." };
+    return { error: "Enter a valid student ID." };
   }
   let response: Response;
   try {
@@ -40,10 +40,10 @@ export async function enroll(
       body: JSON.stringify({ courseId, studentId }),
     });
   } catch {
-    return { error: "Сервис временно недоступен." };
+    return { error: "The service is temporarily unavailable." };
   }
   if (response.status === 401) redirect(loginPath(path, true));
-  if (!response.ok) return { error: (await readProblem(response)).detail ?? "Не удалось записаться." };
+  if (!response.ok) return { error: (await readProblem(response)).detail ?? "Could not enroll." };
   revalidatePath(path);
   revalidatePath("/my-courses");
   return {};
@@ -59,10 +59,10 @@ export async function cancel(
   try {
     response = await apiFetch(`/enrollments/${id}`, { method: "DELETE", headers: authorized(token) });
   } catch {
-    return { error: "Сервис временно недоступен." };
+    return { error: "The service is temporarily unavailable." };
   }
   if (response.status === 401) redirect(loginPath(returnPath, true));
-  if (!response.ok) return { error: (await readProblem(response)).detail ?? "Не удалось отменить запись." };
+  if (!response.ok) return { error: (await readProblem(response)).detail ?? "Could not cancel enrollment." };
   revalidatePath(path);
   revalidatePath("/my-courses");
   return {};

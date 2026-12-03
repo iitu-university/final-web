@@ -1,6 +1,8 @@
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from http import HTTPStatus
 import logging
+from typing import Any
 
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
@@ -9,12 +11,22 @@ from sqlalchemy.exc import OperationalError
 from starlette.exceptions import HTTPException
 
 from schemas import ProblemView
+from services import ServiceError
 
 logger = logging.getLogger("uvicorn.error")
 
 
 class Problem(Exception):
-    def __init__(self, status, code, detail, *, errors=None, headers=None):
+    status: int
+    code: str
+    detail: str
+    errors: list[dict[str, str]] | None
+    headers: Mapping[str, str]
+
+    def __init__(
+        self, status: int, code: str, detail: str, *,
+        errors: list[dict[str, str]] | None = None, headers: Mapping[str, str] | None = None,
+    ) -> None:
         super().__init__(detail)
         self.status = status
         self.code = code
@@ -23,8 +35,8 @@ class Problem(Exception):
         self.headers = headers or {}
 
 
-def json_problem(problem):
-    payload = {
+def json_problem(problem: Problem) -> JSONResponse:
+    payload: dict[str, object] = {
         "type": f"https://example.com/problems/{problem.code}",
         "title": HTTPStatus(problem.status).phrase,
         "status": problem.status,
@@ -38,7 +50,7 @@ def json_problem(problem):
     )
 
 
-def documentation(*codes):
+def documentation(*codes: int) -> dict[int | str, dict[str, Any]]:
     return {
         code: {
             "description": HTTPStatus(code).phrase,
@@ -50,7 +62,7 @@ def documentation(*codes):
     }
 
 
-async def handle_problem(request: Request, problem: Problem):
+async def handle_problem(request: Request, problem: Problem) -> JSONResponse:
     if problem.status in (401, 403, 429):
         principal = getattr(request.state, "principal", "anonymous")
         logger.warning(
@@ -60,19 +72,19 @@ async def handle_problem(request: Request, problem: Problem):
     return json_problem(problem)
 
 
-async def handle_validation(request: Request, error: RequestValidationError):
-    issues = []
+async def handle_validation(request: Request, error: RequestValidationError) -> JSONResponse:
+    issues: list[dict[str, str]] = []
     for issue in error.errors():
         parts = issue["loc"][1:]
         field = ".".join(map(str, parts)) or "body"
-        message = issue["msg"]
+        message = str(issue["msg"])
         if field == "password" and issue["type"] != "missing":
-            message = "Пароль должен содержать от 15 до 128 символов"
+            message = "Password must contain 15 to 128 characters"
         issues.append({"field": field, "message": message})
-    return json_problem(Problem(422, "validation-error", "Проверьте введённые данные", errors=issues))
+    return json_problem(Problem(422, "validation-error", "Check the information you entered", errors=issues))
 
 
-async def handle_http(request: Request, error: HTTPException):
+async def handle_http(request: Request, error: HTTPException) -> JSONResponse:
     codes = {404: "not-found", 405: "method-not-allowed"}
     detail = error.detail if isinstance(error.detail, str) else HTTPStatus(error.status_code).phrase
     return json_problem(Problem(
@@ -80,14 +92,14 @@ async def handle_http(request: Request, error: HTTPException):
     ))
 
 
-async def handle_database_error(request: Request, error: OperationalError):
+async def handle_database_error(request: Request, error: OperationalError) -> JSONResponse:
     logger.error("database temporarily unavailable")
-    return json_problem(Problem(503, "database-unavailable", "База данных временно недоступна"))
+    return json_problem(Problem(503, "database-unavailable", "The database is temporarily unavailable"))
 
 
-async def handle_unexpected_error(request: Request, error: Exception):
+async def handle_unexpected_error(request: Request, error: Exception) -> JSONResponse:
     logger.error("unhandled request error kind=%s", type(error).__name__)
-    return json_problem(Problem(500, "internal-error", "Внутренняя ошибка сервера"))
+    return json_problem(Problem(500, "internal-error", "Internal server error"))
 
 
 SERVICE_STATUS = {
@@ -105,9 +117,9 @@ SERVICE_STATUS = {
 }
 
 
-async def handle_service_error(request, error):
+async def handle_service_error(request: Request, error: ServiceError) -> JSONResponse:
     status = SERVICE_STATUS[error.code]
-    headers = {}
+    headers: dict[str, str] = {}
     if status == 401:
         headers["WWW-Authenticate"] = "Bearer"
     if error.retry_after is not None:

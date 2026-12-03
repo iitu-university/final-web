@@ -5,18 +5,18 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
 const links = [
-  { href: "/courses", label: "Курсы" },
-  { href: "/my-courses", label: "Мои курсы" },
-  { href: "/about", label: "О проекте" },
-  { href: "/account", label: "Аккаунт" },
+  { href: "/courses", label: "Courses" },
+  { href: "/my-courses", label: "My courses" },
+  { href: "/about", label: "About" },
+  { href: "/account", label: "Account" },
 ];
 
 export function NavBar() {
   const pathname = usePathname();
   return (
-    <nav aria-label="Основная навигация" className="border-b border-slate-800 bg-slate-950 text-slate-100">
+    <nav aria-label="Main navigation" className="border-b border-slate-800 bg-slate-950 text-slate-100">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 sm:px-6">
-        <Link href="/" className="mr-2 rounded font-bold tracking-tight text-white">Каталог курсов</Link>
+        <Link href="/" className="mr-2 rounded font-bold tracking-tight text-white">Course Catalog</Link>
         {links.map(({ href, label }) => {
           const active = pathname === href || pathname.startsWith(`${href}/`);
           return (

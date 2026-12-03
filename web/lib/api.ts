@@ -2,7 +2,7 @@ import "server-only";
 
 export function apiFetch(path: string, init?: RequestInit) {
   const apiUrl = process.env.API_URL;
-  if (!apiUrl) throw new Error("Укажите API_URL для сервера Next.js");
+  if (!apiUrl) throw new Error("Set API_URL for the Next.js server");
   return fetch(new URL(path, apiUrl), { ...init, cache: "no-store" });
 }
 

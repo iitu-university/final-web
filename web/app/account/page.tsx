@@ -22,14 +22,14 @@ export default async function AccountPage() {
     return (
       <AccountLayout email={user.email} role="admin">
         <section aria-labelledby="admin-dashboard" className="mt-8">
-          <h2 id="admin-dashboard" className="text-xl font-semibold">Администрирование</h2>
-          <p className="mt-1 text-sm text-[var(--muted-foreground)]">Сводка по каталогу</p>
+          <h2 id="admin-dashboard" className="text-xl font-semibold">Administration</h2>
+          <p className="mt-1 text-sm text-[var(--muted-foreground)]">Catalog overview</p>
           <dl className="mt-4 grid gap-3 sm:grid-cols-2">
-            <Summary label="Курсы" value={courseCount} />
-            <Summary label="Записи" value={enrollments.length} />
+            <Summary label="Courses" value={courseCount} />
+            <Summary label="Enrollments" value={enrollments.length} />
           </dl>
-          <h3 className="mt-8 text-lg font-semibold">Записи студентов</h3>
-          {!enrollments.length && <p className="mt-3">Записей пока нет.</p>}
+          <h3 className="mt-8 text-lg font-semibold">Student enrollments</h3>
+          {!enrollments.length && <p className="mt-3">There are no enrollments yet.</p>}
           <ul className="mt-3 divide-y rounded-lg border bg-[var(--card)] px-4">
             {enrollments.map((enrollment) => (
               <li key={enrollment.id} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-3 text-sm">
@@ -40,7 +40,7 @@ export default async function AccountPage() {
           </ul>
         </section>
         <form action={logout} className="mt-8">
-          <Button type="submit" variant="outline">Выйти</Button>
+          <Button type="submit" variant="outline">Log out</Button>
         </form>
       </AccountLayout>
     );
@@ -54,21 +54,21 @@ export default async function AccountPage() {
   return (
     <AccountLayout email={user.email} role="student">
       <section aria-labelledby="student-profile" className="mt-8 rounded-lg border bg-[var(--card)] p-5">
-        <h2 id="student-profile" className="text-xl font-semibold">Профиль студента</h2>
+        <h2 id="student-profile" className="text-xl font-semibold">Student profile</h2>
         <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-5 gap-y-2 text-sm">
-          <dt className="font-medium">Имя</dt>
+          <dt className="font-medium">Name</dt>
           <dd>{student.name}</dd>
-          <dt className="font-medium">ID студента</dt>
+          <dt className="font-medium">Student ID</dt>
           <dd>{student.id}</dd>
-          <dt className="font-medium">E-mail профиля</dt>
+          <dt className="font-medium">Profile email</dt>
           <dd className="break-all">{student.email}</dd>
         </dl>
         <Link href="/my-courses" className="mt-5 inline-flex text-sm font-semibold text-brand hover:underline">
-          Мои курсы
+          My courses
         </Link>
       </section>
       <form action={logout} className="mt-8">
-        <Button type="submit" variant="outline">Выйти</Button>
+        <Button type="submit" variant="outline">Log out</Button>
       </form>
     </AccountLayout>
   );
@@ -85,12 +85,12 @@ function AccountLayout({
 }) {
   return (
     <main className="mx-auto max-w-2xl px-4 py-14 sm:px-6">
-      <h1 className="text-3xl font-bold tracking-tight">Аккаунт</h1>
+      <h1 className="text-3xl font-bold tracking-tight">Account</h1>
       <dl className="mt-6 grid grid-cols-[auto_1fr] gap-x-5 gap-y-2 rounded-lg border bg-[var(--card)] p-5 text-sm">
         <dt className="font-medium">E-mail</dt>
         <dd className="break-all">{email}</dd>
-        <dt className="font-medium">Роль</dt>
-        <dd>{role === "admin" ? "Администратор" : "Студент"}</dd>
+        <dt className="font-medium">Role</dt>
+        <dd>{role === "admin" ? "Administrator" : "Student"}</dd>
       </dl>
       {children}
     </main>

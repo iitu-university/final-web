@@ -45,7 +45,7 @@ async def read_credentials(request: Request) -> Credentials:
     body = bytearray()
     async for chunk in request.stream():
         if len(body) + len(chunk) > 8192:
-            raise services.ServiceError("invalid-credentials", "Неверный e-mail или пароль")
+            raise services.ServiceError("invalid-credentials", "Incorrect email or password")
         body.extend(chunk)
     try:
         if content_type == "application/x-www-form-urlencoded":
@@ -55,7 +55,7 @@ async def read_credentials(request: Request) -> Credentials:
             return Credentials.model_validate_json(bytes(body))
     except (ValidationError, ValueError, KeyError):
         pass
-    raise services.ServiceError("invalid-credentials", "Неверный e-mail или пароль")
+    raise services.ServiceError("invalid-credentials", "Incorrect email or password")
 
 
 @router.post(

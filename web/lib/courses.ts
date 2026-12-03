@@ -1,9 +1,9 @@
 export type Level = "beginner" | "intermediate" | "advanced";
 
 export const levelLabels: Record<Level, string> = {
-  beginner: "Начальный",
-  intermediate: "Средний",
-  advanced: "Продвинутый",
+  beginner: "Beginner",
+  intermediate: "Intermediate",
+  advanced: "Advanced",
 };
 
 export type Course = {
@@ -21,7 +21,7 @@ export type CatalogPage = { courses: Course[]; total: number };
 export const catalogPageSize = 6;
 
 export async function readCatalog(response: Response): Promise<CatalogPage> {
-  if (!response.ok) throw new Error("Не удалось загрузить курсы");
+  if (!response.ok) throw new Error("Could not load courses");
   const courses: Course[] = await response.json();
   return { courses, total: Number(response.headers.get("X-Total-Count") ?? courses.length) };
 }

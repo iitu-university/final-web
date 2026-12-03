@@ -26,7 +26,7 @@ export function Catalog({ initial }: { initial: CatalogPage }) {
     if (nextFilters.elective) query.set("is_elective", nextFilters.elective);
     try {
       const origin = process.env.NEXT_PUBLIC_API_URL;
-      if (!origin) throw new Error("Укажите NEXT_PUBLIC_API_URL");
+      if (!origin) throw new Error("Set NEXT_PUBLIC_API_URL");
       const catalog = await readCatalog(await fetch(`${origin}/courses?${query}`));
       if (requestId.current === current) {
         setData(catalog);
@@ -50,35 +50,35 @@ export function Catalog({ initial }: { initial: CatalogPage }) {
     <>
       <div className="mb-6 grid gap-4 rounded-xl border bg-[var(--card)] p-4 sm:grid-cols-3">
         <label className="grid gap-1.5 text-sm font-medium">
-          Уровень
+          Level
           <select className={selectStyle} value={filters.level} onChange={(event) => update("level", event.target.value)}>
-            <option value="">Все уровни</option>
+            <option value="">All levels</option>
             {Object.entries(levelLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>
         <label className="grid gap-1.5 text-sm font-medium">
-          Тип курса
+          Course type
           <select className={selectStyle} value={filters.elective} onChange={(event) => update("elective", event.target.value)}>
-            <option value="">Все курсы</option>
-            <option value="true">Факультативные</option>
-            <option value="false">Обязательные</option>
+            <option value="">All courses</option>
+            <option value="true">Electives</option>
+            <option value="false">Required</option>
           </select>
         </label>
         <label className="grid gap-1.5 text-sm font-medium">
-          Сортировка
+          Sort by
           <select className={selectStyle} value={filters.sort} onChange={(event) => update("sort", event.target.value)}>
-            <option value="popular">По популярности</option>
-            <option value="title">По названию</option>
+            <option value="popular">Popularity</option>
+            <option value="title">Title</option>
           </select>
         </label>
       </div>
       <p className="mb-4 text-sm text-[var(--muted-foreground)]" role="status">
-        {pending ? "Загружаем курсы…" : failed ? "" : `Найдено курсов: ${data.total}`}
+        {pending ? "Loading courses…" : failed ? "" : `Courses found: ${data.total}`}
       </p>
       {failed ? (
         <div role="alert">
-          <p>Не удалось загрузить курсы.</p>
-          <Button className="mt-3" variant="outline" onClick={() => load(filters, 1)}>Повторить</Button>
+          <p>Could not load courses.</p>
+          <Button className="mt-3" variant="outline" onClick={() => load(filters, 1)}>Try again</Button>
         </div>
       ) : (
         <div aria-busy={pending}>
@@ -87,13 +87,13 @@ export function Catalog({ initial }: { initial: CatalogPage }) {
               {data.courses.map((course) => <CourseCard key={course.id} {...course} />)}
             </div>
           ) : (
-            <p>Подходящих курсов нет. Попробуйте изменить фильтры.</p>
+            <p>No matching courses. Try changing the filters.</p>
           )}
           {pageCount > 1 && (
-            <nav aria-label="Страницы каталога" className="mt-6 flex flex-wrap items-center gap-3">
-              <Button variant="outline" disabled={pending || page === 1} onClick={() => load(filters, page - 1)}>Назад</Button>
-              <span aria-live="polite" className="text-sm">{page} из {pageCount}</span>
-              <Button variant="outline" disabled={pending || page === pageCount} onClick={() => load(filters, page + 1)}>Дальше</Button>
+            <nav aria-label="Catalog pages" className="mt-6 flex flex-wrap items-center gap-3">
+              <Button variant="outline" disabled={pending || page === 1} onClick={() => load(filters, page - 1)}>Previous</Button>
+              <span aria-live="polite" className="text-sm">{page} of {pageCount}</span>
+              <Button variant="outline" disabled={pending || page === pageCount} onClick={() => load(filters, page + 1)}>Next</Button>
             </nav>
           )}
         </div>

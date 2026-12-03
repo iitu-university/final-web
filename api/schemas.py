@@ -44,7 +44,7 @@ class StudentFields(WireModel):
             # .test is reserved for example, QA and local demo addresses.
             return validate_email(value, check_deliverability=False, test_environment=True).normalized.lower()
         except EmailNotValidError:
-            raise ValueError("Введите корректный e-mail") from None
+            raise ValueError("Enter a valid email address") from None
 
 
 class Registration(StudentFields):
