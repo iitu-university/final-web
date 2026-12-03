@@ -1,0 +1,35 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: pip install ruff==0.17.6 httpx==0.29.0
+      - run: ruff check api check_all.py
+      - working-directory: web
+        run: |
+          npm ci
+          npm run lint
+          npm run build
+      - run: |
+          cp .env.example .env
+          docker compose up --build --wait
+          docker compose exec -T api python start.py alembic check
+          python check_all.py
+      - if: failure()
+        run: docker compose logs --tail=60
+      - if: always()
+        run: docker compose down -v

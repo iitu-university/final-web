@@ -1,0 +1,270 @@
+from collections import OrderedDict
+from dataclasses import dataclass
+from math import ceil
+from threading import Lock
+from time import monotonic
+
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.exc import IntegrityError
+
+from models import Course, Enrollment, Student, User
+from security import DUMMY_HASH, password_hash
+
+LOGIN_WINDOW_SECONDS = 900
+LOGIN_FAILURE_LIMIT = 5
+login_events: OrderedDict[str, list[float]] = OrderedDict()
+login_lock = Lock()
+
+
+class ServiceError(Exception):
+    def __init__(self, code, message, *, retry_after=None):
+        super().__init__(message)
+        self.message = message
+        self.code = code
+        self.retry_after = retry_after
+
+
+def require_user(user):
+    if user is None:
+        raise ServiceError("authentication-required", "Войдите в аккаунт")
+    return user
+
+
+def require_admin(user):
+    user = require_user(user)
+    if user.role != "admin":
+        raise ServiceError("forbidden", "Недостаточно прав")
+    return user
+
+
+def can_access_student(user, student_id):
+    return user is not None and (user.role == "admin" or user.student_id == student_id)
+
+
+def require_student_access(user, student_id):
+    require_user(user)
+    if not can_access_student(user, student_id):
+        raise ServiceError("forbidden", "Недостаточно прав")
+
+
+def commit(db, errors):
+    try:
+        db.commit()
+    except IntegrityError as error:
+        db.rollback()
+        constraint = error.orig.diag.constraint_name
+        if constraint in errors:
+            code, message = errors[constraint]
+            raise ServiceError(code, message) from None
+        raise
+
+
+EMAIL_ERRORS = {
+    "students_email_key": ("email-taken", "Этот e-mail уже используется"),
+    "users_email_key": ("email-taken", "Этот e-mail уже используется"),
+}
+
+
+def create_student(db, email, name):
+    if db.scalar(select(User.id).where(User.email == email)) is not None:
+        raise ServiceError("email-taken", "Этот e-mail уже используется")
+    student = Student(email=email, name=name)
+    db.add(student)
+    commit(db, EMAIL_ERRORS)
+    return student
+
+
+def register(db, email, name, password):
+    student = Student(email=email, name=name)
+    try:
+        db.add(student)
+        db.flush()
+        user = User(email=email, role="student", student_id=student.id, password_hash=password_hash.hash(password))
+        db.add(user)
+        commit(db, EMAIL_ERRORS)
+    except IntegrityError as error:
+        db.rollback()
+        if error.orig.diag.constraint_name == "students_email_key":
+            raise ServiceError(*EMAIL_ERRORS["students_email_key"]) from None
+        raise
+    return user
+
+
+def login(db, email, password):
+    email = email.strip().lower()
+    with login_lock:
+        now = monotonic()
+        while login_events and next(iter(login_events.values()))[-1] <= now - LOGIN_WINDOW_SECONDS:
+            login_events.popitem(last=False)
+        failures = [attempt for attempt in login_events.get(email, []) if attempt > now - LOGIN_WINDOW_SECONDS]
+        if len(failures) >= LOGIN_FAILURE_LIMIT:
+            retry = max(1, ceil(failures[0] + LOGIN_WINDOW_SECONDS - now))
+            raise ServiceError("rate-limited", "Слишком много попыток входа", retry_after=retry)
+        user = db.scalar(select(User).where(User.email == email)) if len(email) <= 254 else None
+        valid = password_hash.verify(password[:128], user.password_hash if user else DUMMY_HASH)
+        if user is None or len(password) > 128 or not valid:
+            login_events[email] = [*failures, monotonic()]
+            login_events.move_to_end(email)
+            raise ServiceError("invalid-credentials", "Неверный e-mail или пароль")
+        login_events.pop(email, None)
+        return user
+
+
+@dataclass
+class CourseRecord:
+    course: Course
+    enrolled_count: int
+
+
+def course_query():
+    enrollments = (
+        select(Enrollment.course_id, func.count().label("total"))
+        .group_by(Enrollment.course_id)
+        .subquery()
+    )
+    return select(Course, func.coalesce(enrollments.c.total, 0)).outerjoin(
+        enrollments, enrollments.c.course_id == Course.id,
+    )
+
+
+def list_courses(db, *, level=None, is_elective=None, q=None, sort="popular", page=1, page_size=20):
+    filters = []
+    if level is not None:
+        filters.append(Course.level == level)
+    if is_elective is not None:
+        filters.append(Course.is_elective == is_elective)
+    if q is not None:
+        filters.append(Course.title.icontains(q, autoescape=True))
+    total = db.scalar(select(func.count()).select_from(Course).where(*filters))
+    if (page - 1) * page_size >= total:
+        return [], total
+    order = {"title": (Course.title, Course.id), "popular": (Course.likes.desc(), Course.title, Course.id)}
+    results = db.execute(
+        course_query().where(*filters).order_by(*order[sort]).offset((page - 1) * page_size).limit(page_size),
+    )
+    return [CourseRecord(course, count) for course, count in results], total
+
+
+def get_course(db, course_id):
+    row = db.execute(course_query().where(Course.id == course_id)).one_or_none()
+    if row is None:
+        raise ServiceError("course-not-found", "Курс не найден")
+    return CourseRecord(*row)
+
+
+def courses_by_id(db, ids):
+    return {course.id: CourseRecord(course, count) for course, count in db.execute(
+        course_query().where(Course.id.in_(ids)),
+    )}
+
+
+def create_course(db, fields):
+    course = Course(**fields)
+    db.add(course)
+    commit(db, {"courses_pkey": ("course-id-taken", "Курс с таким идентификатором уже существует")})
+    return CourseRecord(course, 0)
+
+
+def update_course(db, course_id, fields):
+    result = db.execute(update(Course).where(Course.id == course_id).values(**fields).returning(Course.id))
+    if result.scalar_one_or_none() is None:
+        raise ServiceError("course-not-found", "Курс не найден")
+    db.commit()
+    return get_course(db, course_id)
+
+
+def delete_course(db, course_id):
+    try:
+        removed = db.scalar(delete(Course).where(Course.id == course_id).returning(Course.id))
+    except IntegrityError as error:
+        db.rollback()
+        if error.orig.diag.constraint_name == "enrollments_course_id_fkey":
+            raise ServiceError("course-has-enrollments", "На курс уже записаны студенты") from None
+        raise
+    if removed is None:
+        raise ServiceError("course-not-found", "Курс не найден")
+    db.commit()
+
+
+def like_course(db, user, course_id):
+    require_user(user)
+    updated = db.scalar(
+        update(Course).where(Course.id == course_id).values(likes=Course.likes + 1).returning(Course.id),
+    )
+    if updated is None:
+        raise ServiceError("course-not-found", "Курс не найден")
+    db.commit()
+    return get_course(db, course_id)
+
+
+def get_student(db, user, student_id):
+    require_student_access(user, student_id)
+    student = db.get(Student, student_id)
+    if student is None:
+        raise ServiceError("student-not-found", "Студент не найден")
+    return student
+
+
+def enroll(db, user, student_id, course_id):
+    require_student_access(user, student_id)
+    entry = Enrollment(student_id=student_id, course_id=course_id)
+    db.add(entry)
+    commit(db, {
+        "enrollments_course_id_student_id_key": ("already-enrolled", "Вы уже записаны на этот курс"),
+        "enrollments_student_id_fkey": ("student-not-found", "Студент не найден"),
+        "enrollments_course_id_fkey": ("course-not-found", "Курс не найден"),
+    })
+    return entry
+
+
+def cancel_enrollment(db, user, enrollment_id):
+    require_user(user)
+    entry = db.get(Enrollment, enrollment_id)
+    if entry is None:
+        raise ServiceError("enrollment-not-found", "Запись не найдена")
+    require_student_access(user, entry.student_id)
+    removed = db.scalar(delete(Enrollment).where(Enrollment.id == enrollment_id).returning(Enrollment.id))
+    if removed is None:
+        raise ServiceError("enrollment-not-found", "Запись не найдена")
+    db.commit()
+
+
+def enrollments_query():
+    return select(Enrollment).order_by(Enrollment.enrolled_at.desc(), Enrollment.id.desc())
+
+
+def list_enrollments(db, *, student_id=None, course_id=None, limit=100):
+    query = enrollments_query()
+    if student_id is not None:
+        query = query.where(Enrollment.student_id == student_id)
+    if course_id is not None:
+        query = query.where(Enrollment.course_id == course_id)
+    return list(db.scalars(query.limit(limit)))
+
+
+def list_students(db, limit):
+    return list(db.scalars(select(Student).order_by(Student.id).limit(limit)))
+
+
+def enrollment_details(db, student_id=None):
+    query = (
+        select(
+            Enrollment.id, Enrollment.course_id, Course.title.label("course_title"),
+            Enrollment.student_id, Student.name.label("student_name"), Enrollment.enrolled_at,
+        )
+        .join(Enrollment.course)
+        .join(Enrollment.student)
+        .order_by(Enrollment.id)
+    )
+    if student_id is not None:
+        query = query.where(Enrollment.student_id == student_id)
+    return db.execute(query).all()
+
+
+def course_stats(db):
+    return db.execute(
+        select(Course.id.label("course_id"), func.count(Enrollment.id).label("enrolled"))
+        .outerjoin(Course.enrollments)
+        .group_by(Course.id)
+        .order_by(func.count(Enrollment.id).desc(), Course.id)
+    ).all()

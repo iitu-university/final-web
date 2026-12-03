@@ -1,0 +1,27 @@
+export type Level = "beginner" | "intermediate" | "advanced";
+
+export const levelLabels: Record<Level, string> = {
+  beginner: "Начальный",
+  intermediate: "Средний",
+  advanced: "Продвинутый",
+};
+
+export type Course = {
+  id: string;
+  title: string;
+  description: string;
+  credits: number;
+  isElective: boolean;
+  likes: number;
+  level: Level;
+  enrolledCount: number;
+};
+
+export type CatalogPage = { courses: Course[]; total: number };
+export const catalogPageSize = 6;
+
+export async function readCatalog(response: Response): Promise<CatalogPage> {
+  if (!response.ok) throw new Error("Не удалось загрузить курсы");
+  const courses: Course[] = await response.json();
+  return { courses, total: Number(response.headers.get("X-Total-Count") ?? courses.length) };
+}

@@ -1,0 +1,90 @@
+services:
+  db:
+    image: postgres:18-bookworm
+    environment:
+      ENV: ${ENV:-development}
+      LOCAL_BOOTSTRAP: ${LOCAL_BOOTSTRAP:-false}
+      POSTGRES_USER: catalog
+      POSTGRES_DB: catalog
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        if [ -z "$$POSTGRES_PASSWORD" ]; then
+          if [ "$$ENV" != development ] || [ "$$LOCAL_BOOTSTRAP" != true ]; then
+            echo "Set POSTGRES_PASSWORD" >&2
+            exit 1
+          fi
+          if [ ! -s /run/catalog-local/db-password ]; then
+            od -An -N24 -tx1 /dev/urandom | tr -d ' \n' > /run/catalog-local/db-password.tmp
+            chmod 0444 /run/catalog-local/db-password.tmp
+            mv /run/catalog-local/db-password.tmp /run/catalog-local/db-password
+          fi
+          unset POSTGRES_PASSWORD
+          export POSTGRES_PASSWORD_FILE=/run/catalog-local/db-password
+        fi
+        exec docker-entrypoint.sh postgres
+    volumes:
+      - postgres:/var/lib/postgresql
+      - local_credentials:/run/catalog-local
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "catalog", "-d", "catalog"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    networks: [database]
+
+  api:
+    build:
+      context: ./api
+      args:
+        VIDEO_DIR: ${VIDEO_DIR:-/data/videos}
+    env_file: .env
+    environment:
+      VIDEO_DIR: ${VIDEO_DIR:-/data/videos}
+      PYTHONUNBUFFERED: "1"
+    volumes:
+      - videos:${VIDEO_DIR:-/data/videos}
+      - local_credentials:/run/catalog-local:ro
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks: [default, database]
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
+      interval: 4s
+      timeout: 3s
+      retries: 20
+
+  web:
+    build:
+      context: ./web
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+        NEXT_PUBLIC_WS_URL: ${NEXT_PUBLIC_WS_URL:-ws://localhost:8000/ws}
+    environment:
+      API_URL: ${API_URL:-http://api:8000}
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:3000}
+      APP_ENV: ${ENV:-development}
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/about').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+
+networks:
+  database:
+    internal: true
+
+volumes:
+  postgres:
+  videos:
+  local_credentials:
