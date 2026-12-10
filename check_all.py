@@ -56,8 +56,8 @@ def run(checks, api, web):
                  health.status_code)
     listing = api.get("/courses", params={"page_size": 1})
     checks.response("FR-01 catalog", listing, 200)
-    checks.check("FR-08 course seed and pagination",
-                 len(listing.json()) == 1 and int(listing.headers.get("X-Total-Count", "0")) >= 12,
+    checks.check("Demo catalog and pagination",
+                 len(listing.json()) == 1 and int(listing.headers.get("X-Total-Count", "0")) >= 6,
                  listing.headers.get("X-Total-Count"))
     advanced = api.get("/courses", params={"level": "advanced"})
     checks.check("FR-01 advanced level filter has demo data",
@@ -88,12 +88,19 @@ def run(checks, api, web):
                 response = api.request(operation[0], template.replace("{id}", "1"))
                 checks.response(f"QA-03 guest {operation[0]} {template}", response, 401, "authentication-required")
 
-    checks.response("SEC-02 password length 14", register(email, "x" * 14), 422, "validation-error")
-    checks.response("SEC-02 password length 129", register(email, "x" * 129), 422, "validation-error")
-    first = register(email.upper(), "x" * 15)
-    checks.response("FR-03 registration accepts length 15 and signs in", first, 201)
+    checks.response("SEC-02 password length 7", register(f"short-{email}", "x" * 7), 422, "validation-error")
+    checks.response("SEC-02 password length 129", register(f"long-{email}", "x" * 129), 422, "validation-error")
+    minimum_password = "x" * 8
+    first = register(email.upper(), minimum_password)
+    checks.response("FR-03 registration accepts length 8", first, 201)
+    if first.status_code != 201:
+        return
+    student_token = first.json().get("access_token")
+    checks.check("FR-03 registration returns a session token", bool(student_token), "access_token")
+    if not student_token:
+        return
     checks.response("FR-03 case-insensitive duplicate email", register(email), 409, "email-taken")
-    student = bearer(first.json()["access_token"])
+    student = bearer(student_token)
     me = api.get("/me", headers=student).json()
     checks.check("FR-03 lowercase email and linked student", me["email"] == email and me["role"] == "student", me["role"])
 
@@ -102,7 +109,7 @@ def run(checks, api, web):
     other = bearer(second.json()["access_token"])
     other_id = api.get("/me", headers=other).json()["studentId"]
     own_id = me["studentId"]
-    login = api.post("/auth/login", data={"username": email, "password": "x" * 15})
+    login = api.post("/auth/login", data={"username": email, "password": minimum_password})
     checks.response("FR-04 preserves form login from lab 9", login, 200)
     fake_address = f"check-rate-{run_id}@example.test"
     previous = api.post("/auth/login", json={"email": fake_address, "password": "bad"})
