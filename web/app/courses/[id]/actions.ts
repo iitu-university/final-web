@@ -3,24 +3,27 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { apiFetch, authorized, readProblem } from "@/lib/api";
+import type { CourseLike } from "@/lib/courses";
 import { verifySession } from "@/lib/dal";
 import { loginPath } from "@/lib/redirect";
 
 type ActionState = { error?: string } | undefined;
 
-export async function like(courseId: string): Promise<ActionState> {
+export async function setCourseLike(courseId: string, liked: boolean, inCatalog: boolean): Promise<CourseLike | { error: string }> {
   const path = `/courses/${encodeURIComponent(courseId)}`;
-  const { token } = await verifySession(path);
+  const returnPath = inCatalog ? "/courses" : path;
+  const { token } = await verifySession(returnPath);
   let response: Response;
   try {
-    response = await apiFetch(`${path}/like`, { method: "POST", headers: authorized(token) });
+    response = await apiFetch(`${path}/like`, { method: liked ? "POST" : "DELETE", headers: authorized(token) });
   } catch {
     return { error: "The service is temporarily unavailable." };
   }
-  if (response.status === 401) redirect(loginPath(path, true));
-  if (!response.ok) return { error: (await readProblem(response)).detail ?? "Could not like the course." };
+  if (response.status === 401) redirect(loginPath(returnPath, true));
+  if (!response.ok) return { error: (await readProblem(response)).detail ?? "Could not update your like." };
   revalidatePath(path);
-  return {};
+  const { likes } = (await response.json()) as Pick<CourseLike, "likes">;
+  return { likes, likedByMe: liked };
 }
 
 export async function enroll(

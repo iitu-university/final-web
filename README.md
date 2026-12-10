@@ -18,20 +18,18 @@ docker compose up --build --wait
 
 ### Демо-аккаунты студентов
 
-| E-mail | Что показать |
-| --- | --- |
-| `artem@example.test` | Студент с записью |
-| `ilya@example.test` | Другой студент с записью |
-| `yaroslav@example.test` | Студент с пустым списком |
-| `dilshat@example.test` | Студент с пустым списком |
+| E-mail | Пароль | Что показать |
+| --- | --- | --- |
+| `artem@example.test` | `artem` | Студент с записью |
+| `ilya@example.test` | `ilya` | Другой студент с записью |
+| `yaroslav@example.test` | `yaroslav` | Студент с пустым списком |
+| `dilshat@example.test` | `dilshat` | Студент с пустым списком |
 
 ### Администратор
 
-| E-mail | Что показать |
-| --- | --- |
-| `admin@example.test` | Список записей в аккаунте и административные маршруты API |
-
-Пароль каждого демо-аккаунта: его e-mail с суффиксом `#local-demo`.
+| E-mail | Пароль | Что показать |
+| --- | --- | --- |
+| `admin@example.test` | `admin` | Список записей в аккаунте и административные маршруты API |
 
 ## Python в VS Code
 

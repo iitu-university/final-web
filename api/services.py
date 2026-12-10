@@ -5,9 +5,10 @@ from threading import Lock
 from time import monotonic
 
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 
-from models import Course, Enrollment, Student, User
+from models import Course, CourseLike, Enrollment, Student, User
 from security import DUMMY_HASH, password_hash
 
 LOGIN_WINDOW_SECONDS = 900
@@ -150,7 +151,8 @@ def list_courses(db, *, level=None, is_elective=None, q=None, sort="popular", pa
 
 
 def get_course(db, course_id):
-    row = db.execute(course_query().where(Course.id == course_id)).one_or_none()
+    query = course_query().where(Course.id == course_id).execution_options(populate_existing=True)
+    row = db.execute(query).one_or_none()
     if row is None:
         raise ServiceError("course-not-found", "Course not found")
     return CourseRecord(*row)
@@ -191,12 +193,24 @@ def delete_course(db, course_id):
 
 
 def like_course(db, user, course_id):
-    require_user(user)
-    updated = db.scalar(
-        update(Course).where(Course.id == course_id).values(likes=Course.likes + 1).returning(Course.id),
-    )
-    if updated is None:
-        raise ServiceError("course-not-found", "Course not found")
+    user = require_user(user)
+    try:
+        db.execute(
+            insert(CourseLike).values(course_id=course_id, user_id=user.id)
+            .on_conflict_do_nothing(index_elements=[CourseLike.course_id, CourseLike.user_id])
+        )
+    except IntegrityError as error:
+        db.rollback()
+        if error.orig.diag.constraint_name == "course_likes_course_id_fkey":
+            raise ServiceError("course-not-found", "Course not found") from None
+        raise
+    db.commit()
+    return get_course(db, course_id)
+
+
+def unlike_course(db, user, course_id):
+    user = require_user(user)
+    db.execute(delete(CourseLike).where(CourseLike.course_id == course_id, CourseLike.user_id == user.id))
     db.commit()
     return get_course(db, course_id)
 

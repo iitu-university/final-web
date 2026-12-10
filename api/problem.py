@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError
 from starlette.exceptions import HTTPException
 
-from schemas import ProblemView
+from schemas import REGISTRATION_PASSWORD_MAX_LENGTH, REGISTRATION_PASSWORD_MIN_LENGTH, ProblemView
 from services import ServiceError
 
 logger = logging.getLogger("uvicorn.error")
@@ -79,7 +79,10 @@ async def handle_validation(request: Request, error: RequestValidationError) -> 
         field = ".".join(map(str, parts)) or "body"
         message = str(issue["msg"])
         if field == "password" and issue["type"] != "missing":
-            message = "Password must contain 15 to 128 characters"
+            message = (
+                f"Password must contain {REGISTRATION_PASSWORD_MIN_LENGTH} "
+                f"to {REGISTRATION_PASSWORD_MAX_LENGTH} characters"
+            )
         issues.append({"field": field, "message": message})
     return json_problem(Problem(422, "validation-error", "Check the information you entered", errors=issues))
 

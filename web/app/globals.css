@@ -1,47 +1,85 @@
 @import "tailwindcss";
 
-@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant dark (@media (prefers-color-scheme: dark));
 
 @theme {
-  --color-brand: #2563eb;
-  --color-brand-dark: #1d4ed8;
-  --color-surface: #f8fafc;
-  --font-sans: Arial, Helvetica, sans-serif;
+  --color-brand: #5145cd;
+  --color-brand-dark: #4235b9;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
 :root {
-  --background: #ffffff;
-  --foreground: #0f172a;
-  --card: #ffffff;
-  --card-foreground: #0f172a;
-  --muted: #f1f5f9;
-  --muted-foreground: #64748b;
-  --border: #e2e8f0;
+  color-scheme: light;
+  --background: #f6f7fb;
+  --foreground: #202138;
+  --card: #fff;
+  --card-foreground: var(--foreground);
+  --muted: #eeeff6;
+  --muted-foreground: #5f637a;
+  --border: #e0e3ed;
+  --accent-text: #493bbb;
+  --accent-soft: #eeebff;
+  --shadow-panel: 0 2px 5px #24234b08, 0 10px 26px #24234b07;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0f172a;
-    --foreground: #f8fafc;
-    --card: #162033;
-    --card-foreground: #f8fafc;
-    --muted: #1e293b;
-    --muted-foreground: #94a3b8;
-    --border: #334155;
+    color-scheme: dark;
+    --background: #141520;
+    --foreground: #f1effa;
+    --card: #1d1f2e;
+    --muted: #292b40;
+    --muted-foreground: #b3b7cf;
+    --border: #34364c;
+    --accent-text: #c7bfff;
+    --accent-soft: #302951;
+    --shadow-panel: 0 4px 22px #05061125;
   }
 }
 
-* { border-color: var(--border); }
+@layer base {
+  * { border-color: var(--border); }
 
-body {
-  min-height: 100vh;
-  background: var(--background);
-  color: var(--foreground);
+  body {
+    min-height: 100vh;
+    background: var(--background);
+    color: var(--foreground);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-text);
+    outline-offset: 3px;
+  }
 }
 
-a { text-decoration: none; }
+@layer components {
+  .surface {
+    border: 1px solid var(--border);
+    border-radius: 1rem;
+    background: var(--card);
+    box-shadow: var(--shadow-panel);
+  }
 
-:focus-visible {
-  outline: 2px solid #497df4;
-  outline-offset: 3px;
+  .field {
+    min-height: 2.75rem;
+    border: 1px solid var(--border);
+    border-radius: .65rem;
+    background-color: var(--card);
+    padding: .55rem .8rem;
+    font-size: 1rem;
+  }
+
+  .eyebrow {
+    font-size: .8125rem;
+    font-weight: 700;
+    letter-spacing: .09em;
+    text-transform: uppercase;
+    color: var(--accent-text);
+  }
+
+  .home-hero {
+    background:
+      radial-gradient(ellipse at 86% 5%, #7664e27a 0%, transparent 54%),
+      linear-gradient(128deg, #1c1b38 12%, #302461 72%, #44327e);
+  }
 }

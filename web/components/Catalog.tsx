@@ -3,33 +3,38 @@
 import { useRef, useState } from "react";
 import { CourseCard } from "@/components/CourseCard";
 import { Button } from "@/components/ui/button";
-import { catalogPageSize, levelLabels, readCatalog, type CatalogPage } from "@/lib/courses";
+import { catalogPageSize, levelLabels, type CatalogPage, type CourseLike } from "@/lib/courses";
 
 type Filters = { level: string; elective: string; sort: string };
 const defaults: Filters = { level: "", elective: "", sort: "popular" };
-const selectStyle = "w-full rounded-md border bg-[var(--background)] px-3 py-2";
+const selectStyle = "field w-full";
 
-export function Catalog({ initial }: { initial: CatalogPage }) {
+export function Catalog({ initial, signedIn }: { initial: CatalogPage; signedIn: boolean }) {
   const [filters, setFilters] = useState(defaults);
   const [data, setData] = useState(initial);
   const [page, setPage] = useState(1);
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
   const requestId = useRef(0);
+  const likesDuringLoad = useRef(new Map<string, CourseLike>());
 
   async function load(nextFilters: Filters, nextPage: number) {
     const current = ++requestId.current;
+    likesDuringLoad.current.clear();
     setPending(true);
     setFailed(false);
     const query = new URLSearchParams({ sort: nextFilters.sort, page: String(nextPage), page_size: String(catalogPageSize) });
     if (nextFilters.level) query.set("level", nextFilters.level);
     if (nextFilters.elective) query.set("is_elective", nextFilters.elective);
     try {
-      const origin = process.env.NEXT_PUBLIC_API_URL;
-      if (!origin) throw new Error("Set NEXT_PUBLIC_API_URL");
-      const catalog = await readCatalog(await fetch(`${origin}/courses?${query}`));
+      const response = await fetch(`/api/catalog?${query}`);
+      if (!response.ok) throw new Error("Could not load courses");
+      const catalog: CatalogPage = await response.json();
       if (requestId.current === current) {
-        setData(catalog);
+        setData({
+          ...catalog,
+          courses: catalog.courses.map((course) => ({ ...course, ...likesDuringLoad.current.get(course.id) })),
+        });
         setPage(nextPage);
       }
     } catch {
@@ -45,10 +50,18 @@ export function Catalog({ initial }: { initial: CatalogPage }) {
     void load(next, 1);
   }
 
+  function updateLike(id: string, like: CourseLike) {
+    likesDuringLoad.current.set(id, like);
+    setData((current) => ({
+      ...current,
+      courses: current.courses.map((course) => course.id === id ? { ...course, ...like } : course),
+    }));
+  }
+
   const pageCount = Math.max(1, Math.ceil(data.total / catalogPageSize));
   return (
     <>
-      <div className="mb-6 grid gap-4 rounded-xl border bg-[var(--card)] p-4 sm:grid-cols-3">
+      <div className="surface mb-6 grid gap-4 p-5 sm:grid-cols-3">
         <label className="grid gap-1.5 text-sm font-medium">
           Level
           <select className={selectStyle} value={filters.level} onChange={(event) => update("level", event.target.value)}>
@@ -84,7 +97,14 @@ export function Catalog({ initial }: { initial: CatalogPage }) {
         <div aria-busy={pending}>
           {data.courses.length ? (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {data.courses.map((course) => <CourseCard key={course.id} {...course} />)}
+              {data.courses.map((course) => (
+                <CourseCard
+                  key={course.id}
+                  course={course}
+                  signedIn={signedIn}
+                  onLikeChange={(like) => updateLike(course.id, like)}
+                />
+              ))}
             </div>
           ) : (
             <p>No matching courses. Try changing the filters.</p>

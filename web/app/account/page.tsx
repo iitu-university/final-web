@@ -30,7 +30,7 @@ export default async function AccountPage() {
           </dl>
           <h3 className="mt-8 text-lg font-semibold">Student enrollments</h3>
           {!enrollments.length && <p className="mt-3">There are no enrollments yet.</p>}
-          <ul className="mt-3 divide-y rounded-lg border bg-[var(--card)] px-4">
+          <ul className="mt-3 divide-y surface px-4">
             {enrollments.map((enrollment) => (
               <li key={enrollment.id} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-3 text-sm">
                 <span>{enrollment.studentName}</span>
@@ -53,7 +53,7 @@ export default async function AccountPage() {
 
   return (
     <AccountLayout email={user.email} role="student">
-      <section aria-labelledby="student-profile" className="mt-8 rounded-lg border bg-[var(--card)] p-5">
+      <section aria-labelledby="student-profile" className="mt-8 surface p-5">
         <h2 id="student-profile" className="text-xl font-semibold">Student profile</h2>
         <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-5 gap-y-2 text-sm">
           <dt className="font-medium">Name</dt>
@@ -86,7 +86,7 @@ function AccountLayout({
   return (
     <main className="mx-auto max-w-2xl px-4 py-14 sm:px-6">
       <h1 className="text-3xl font-bold tracking-tight">Account</h1>
-      <dl className="mt-6 grid grid-cols-[auto_1fr] gap-x-5 gap-y-2 rounded-lg border bg-[var(--card)] p-5 text-sm">
+      <dl className="mt-6 grid grid-cols-[auto_1fr] gap-x-5 gap-y-2 surface p-5 text-sm">
         <dt className="font-medium">E-mail</dt>
         <dd className="break-all">{email}</dd>
         <dt className="font-medium">Role</dt>
@@ -99,7 +99,7 @@ function AccountLayout({
 
 function Summary({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded-lg border bg-[var(--card)] p-4">
+    <div className="surface p-4">
       <dt className="text-sm text-[var(--muted-foreground)]">{label}</dt>
       <dd className="mt-2 text-2xl font-semibold tabular-nums">{value}</dd>
     </div>

@@ -17,11 +17,13 @@ export type Course = {
   enrolledCount: number;
 };
 
-export type CatalogPage = { courses: Course[]; total: number };
+export type CourseDetail = Course & { likedByMe: boolean };
+export type CourseLike = Pick<CourseDetail, "likedByMe" | "likes">;
+export type CatalogPage = { courses: CourseDetail[]; total: number };
 export const catalogPageSize = 6;
 
 export async function readCatalog(response: Response): Promise<CatalogPage> {
   if (!response.ok) throw new Error("Could not load courses");
-  const courses: Course[] = await response.json();
+  const courses: CourseDetail[] = await response.json();
   return { courses, total: Number(response.headers.get("X-Total-Count") ?? courses.length) };
 }

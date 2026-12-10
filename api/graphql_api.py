@@ -265,6 +265,14 @@ class Mutation:
             return LikePayload(user_errors=as_user_errors(err))
         return LikePayload(course=as_course(course))
 
+    @strawberry.mutation(permission_classes=[IsAuthenticated])
+    def unlike_course(self, info: Info, id: strawberry.ID) -> LikePayload:
+        try:
+            course = services.unlike_course(info.context.db, info.context.user, str(id))
+        except services.ServiceError as err:
+            return LikePayload(user_errors=as_user_errors(err))
+        return LikePayload(course=as_course(course))
+
 
 extensions = [
     QueryDepthLimiter(max_depth=5),

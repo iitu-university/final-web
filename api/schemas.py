@@ -8,6 +8,8 @@ from pydantic.alias_generators import to_camel
 Level = Literal["beginner", "intermediate", "advanced"]
 Sort = Literal["popular", "title"]
 Slug = Annotated[str, StringConstraints(max_length=64, pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")]
+REGISTRATION_PASSWORD_MIN_LENGTH = 8
+REGISTRATION_PASSWORD_MAX_LENGTH = 128
 
 
 class WireModel(BaseModel):
@@ -33,6 +35,10 @@ class CourseView(CreateCourse):
     enrolled_count: int
 
 
+class CourseDetail(CourseView):
+    liked_by_me: bool
+
+
 class StudentFields(WireModel):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=120)]
     email: str = Field(max_length=254)
@@ -48,7 +54,9 @@ class StudentFields(WireModel):
 
 
 class Registration(StudentFields):
-    password: SecretStr = Field(min_length=15, max_length=128)
+    password: SecretStr = Field(
+        min_length=REGISTRATION_PASSWORD_MIN_LENGTH, max_length=REGISTRATION_PASSWORD_MAX_LENGTH,
+    )
 
 
 class Credentials(WireModel):

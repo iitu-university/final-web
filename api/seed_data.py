@@ -8,18 +8,60 @@ from services import password_hash
 from settings import get_settings
 
 COURSES = [
-    ("modern-frontend", "Modern Frontend: React and Next.js", "Explore React 19, Server Components, and the App Router.", 5, "intermediate", False, 24),
-    ("backend-fastapi", "Backend Foundations: FastAPI", "Build REST APIs in Python with FastAPI and Pydantic.", 5, "intermediate", False, 19),
-    ("databases-postgresql", "Relational Databases: PostgreSQL", "Design data schemas and work with SQLAlchemy and Alembic migrations.", 5, "intermediate", False, 15),
-    ("api-design", "API Design: REST and GraphQL", "Compare two API styles in one practical project.", 4, "beginner", True, 11),
-    ("web-security", "Web Security Essentials", "Learn about sessions, access control, and protecting web applications.", 4, "intermediate", False, 21),
-    ("ai-integration", "AI Integration in Applications", "Build recommendations and catalog search with the OpenAI API.", 5, "beginner", True, 32),
-    ("web-foundations", "Web Development Foundations", "Create your first page with HTML and CSS. Learn semantics, responsive layouts, and accessibility.", 5, "beginner", False, 32),
-    ("python-practice", "Practical Python", "Write small Python programs, use collections, and learn to interpret errors.", 5, "beginner", False, 28),
-    ("interface-design", "Interface Design", "Design an interface from initial research to an interactive prototype.", 3, "beginner", True, 24),
-    ("typescript", "Advanced TypeScript", "Model state with conditional types and generics, define module contracts, and test them at the type level.", 4, "advanced", False, 18),
-    ("docker", "Docker and Compose", "Containerize a web application, configure networking, and persist data in volumes.", 3, "intermediate", True, 14),
-    ("git", "Teamwork with Git", "Manage project history, resolve conflicts, and review pull requests.", 3, "beginner", True, 12),
+    (
+        "operations-research", "Operations Research",
+        "Formulate decision problems as mathematical models. Use linear programming to allocate limited resources, "
+        "compare feasible solutions, and explain what changes when costs or constraints change.\n\n"
+        "- Translate a planning problem into an objective and constraints.\n"
+        "- Solve linear programming and transportation problems.\n"
+        "- Interpret solutions and test their sensitivity to assumptions.",
+        5, "intermediate", False,
+    ),
+    (
+        "advanced-web-technology", "Advanced Web Technology",
+        "Build a web application with a frontend, an API, and a database. "
+        "Use server and client rendering where appropriate and connect the interface to real data.\n\n"
+        "- Build pages and reusable components with React and Next.js.\n"
+        "- Integrate REST and GraphQL endpoints.\n"
+        "- Implement sign-in and course enrollment with access checks.",
+        5, "advanced", False,
+    ),
+    (
+        "advanced-database-theory", "Advanced Database Theory",
+        "Study how relational databases store and retrieve data. "
+        "Use PostgreSQL to compare query plans and see how indexes and transaction settings affect results.\n\n"
+        "- Normalize a schema and enforce data integrity.\n"
+        "- Read query plans and choose appropriate indexes.\n"
+        "- Compare transaction isolation levels.",
+        5, "advanced", False,
+    ),
+    (
+        "algorithm-design-and-analysis", "Algorithm Design and Analysis",
+        "Compare ways to solve computational problems and explain when each approach is appropriate. "
+        "Analyze the time and memory costs of algorithms alongside their correctness.\n\n"
+        "- Analyze running time using asymptotic notation.\n"
+        "- Apply divide and conquer, greedy methods, and dynamic programming.\n"
+        "- Design and evaluate algorithms for graph problems.",
+        5, "advanced", False,
+    ),
+    (
+        "exploratory-data-analysis", "Exploratory Data Analysis",
+        "Investigate a dataset before choosing a statistical model. "
+        "Use summary statistics and visualizations to find patterns, missing values, and possible data quality issues.\n\n"
+        "- Clean data and examine missing values and outliers.\n"
+        "- Visualize distributions and relationships between variables.\n"
+        "- Write a short summary of findings and limitations.",
+        5, "beginner", True,
+    ),
+    (
+        "full-stack-development", "Full Stack Development",
+        "Build a small application from the database up to the interface. "
+        "Practice connecting components, endpoints, and persistent storage into one working project.\n\n"
+        "- Model and store application data.\n"
+        "- Connect frontend forms to backend endpoints.\n"
+        "- Test and package the application for deployment.",
+        5, "intermediate", True,
+    ),
 ]
 
 STUDENTS = [
@@ -27,8 +69,14 @@ STUDENTS = [
     ("aliya", "Aliya"), ("ruslan", "Ruslan"), ("dana", "Dana"), ("timur", "Timur"),
 ]
 
-def demo_password(email):
-    return email + "#local-demo"
+DEMO_ENROLLMENTS = {
+    "artem": "advanced-web-technology",
+    "ilya": "full-stack-development",
+}
+
+
+def demo_password(email: str) -> str:
+    return email.split("@", 1)[0]
 
 
 def ensure_user(db, email, password, role, student_id=None):
@@ -41,7 +89,7 @@ def ensure_user(db, email, password, role, student_id=None):
 
 
 def seed_development(db):
-    course_fields = ("id", "title", "description", "credits", "level", "is_elective", "likes")
+    course_fields = ("id", "title", "description", "credits", "level", "is_elective")
     if db.scalar(select(Course.id).limit(1)) is not None:
         return
     if db.scalar(select(Student.id).limit(1)) is not None or db.scalar(select(User.id).limit(1)) is not None:
@@ -54,8 +102,8 @@ def seed_development(db):
         db.flush()
         if index < 4:
             ensure_user(db, email, demo_password(email), "student", student.id)
-        if index < 2:
-            db.add(Enrollment(student_id=student.id, course_id=COURSES[index][0]))
+        if course_id := DEMO_ENROLLMENTS.get(address):
+            db.add(Enrollment(student_id=student.id, course_id=course_id))
     email = "admin@example.test"
     ensure_user(db, email, demo_password(email), "admin")
 
@@ -63,13 +111,19 @@ def seed_development(db):
 def seed_production(db):
     local_ids = [f"{address}@example.test" for address, _ in STUDENTS[:4]] + ["admin@example.test"]
     local_accounts = db.scalars(select(User).where(User.email.in_(local_ids)))
-    if any(password_hash.verify(demo_password(user.email), user.password_hash) for user in local_accounts):
+    if any(
+        password_hash.verify(demo_password(user.email), user.password_hash)
+        or password_hash.verify(user.email + "#local-demo", user.password_hash)
+        for user in local_accounts
+    ):
         raise SystemExit("Use a separate PostgreSQL database without demo accounts for production")
     if db.scalar(select(User.id).where(User.role == "admin").limit(1)) is not None:
         return
     settings = get_settings()
     try:
         data = Registration(email=settings.admin_email, name="Admin", password=settings.admin_password)
+        if len(data.password.get_secret_value()) < 15:
+            raise ValueError("Administrator password is too short")
     except ValueError:
         raise SystemExit("Set a valid ADMIN_EMAIL and ADMIN_PASSWORD (15–128 characters)") from None
     ensure_user(db, data.email, data.password.get_secret_value(), "admin")

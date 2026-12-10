@@ -115,7 +115,7 @@ def run(checks, api, web):
     checks.check("SEC-03 Retry-After", int(blocked.headers.get("Retry-After", "0")) > 0, blocked.headers.get("Retry-After"))
 
     admin_email = "admin@example.test"
-    admin_login = api.post("/auth/login", json={"email": admin_email, "password": admin_email + "#local-demo"})
+    admin_login = api.post("/auth/login", json={"email": admin_email, "password": "admin"})
     checks.response("FR-08 demo admin", admin_login, 200)
     admin = bearer(admin_login.json()["access_token"])
     checks.response("SEC-01 student reads own profile", api.get(f"/students/{own_id}", headers=student), 200)
@@ -128,7 +128,21 @@ def run(checks, api, web):
     try:
         checks.response("FR-07 duplicate course ID", api.post("/courses", json=created, headers=admin), 409, "course-id-taken")
         checks.response("FR-07 client cannot set likes", api.post("/courses", json={**created, "likes": 8}, headers=admin), 422, "validation-error")
-        checks.response("FR-02 signed-in like", api.post(f"/courses/{course_id}/like", headers=student), 200)
+        like_path = f"/courses/{course_id}/like"
+        first_like = api.post(like_path, headers=student)
+        checks.response("FR-02 signed-in like", first_like, 200)
+        repeated = gql(f'mutation {{ likeCourse(id: "{course_id}") {{ course {{ likes }} }} }}', student)
+        other_like = api.post(like_path, headers=other)
+        replay_course = ((repeated.json().get("data") or {}).get("likeCourse") or {}).get("course") or {}
+        like_counts = (first_like.json().get("likes"), replay_course.get("likes"), other_like.json().get("likes"))
+        checks.check(
+            "FR-02 one like per account across REST and GraphQL", like_counts == (1, 1, 2), like_counts,
+        )
+        removed = api.delete(like_path, headers=student)
+        repeated_remove = api.delete(like_path, headers=student)
+        restored = api.post(like_path, headers=student)
+        like_counts = tuple(response.json().get("likes") for response in (removed, repeated_remove, restored))
+        checks.check("FR-02 remove and restore own like", like_counts == (1, 1, 2), like_counts)
         entry = {"studentId": own_id, "courseId": course_id}
         checks.response("SEC-01 cannot enroll another student", api.post("/enrollments", json=entry, headers=other), 403, "forbidden")
         checks.response("FR-02 missing course during enrollment",
