@@ -3,13 +3,24 @@
 import { useRef, useState } from "react";
 import { CourseCard } from "@/components/CourseCard";
 import { Button } from "@/components/ui/button";
-import { catalogPageSize, levelLabels, type CatalogPage, type CourseLike } from "@/lib/courses";
+import {
+  catalogPageSize,
+  levelLabels,
+  type CatalogPage,
+  type CourseLike,
+} from "@/lib/courses";
 
 type Filters = { level: string; elective: string; sort: string };
 const defaults: Filters = { level: "", elective: "", sort: "popular" };
 const selectStyle = "field w-full";
 
-export function Catalog({ initial, signedIn }: { initial: CatalogPage; signedIn: boolean }) {
+export function Catalog({
+  initial,
+  signedIn,
+}: {
+  initial: CatalogPage;
+  signedIn: boolean;
+}) {
   const [filters, setFilters] = useState(defaults);
   const [data, setData] = useState(initial);
   const [page, setPage] = useState(1);
@@ -23,7 +34,11 @@ export function Catalog({ initial, signedIn }: { initial: CatalogPage; signedIn:
     likesDuringLoad.current.clear();
     setPending(true);
     setFailed(false);
-    const query = new URLSearchParams({ sort: nextFilters.sort, page: String(nextPage), page_size: String(catalogPageSize) });
+    const query = new URLSearchParams({
+      sort: nextFilters.sort,
+      page: String(nextPage),
+      page_size: String(catalogPageSize),
+    });
     if (nextFilters.level) query.set("level", nextFilters.level);
     if (nextFilters.elective) query.set("is_elective", nextFilters.elective);
     try {
@@ -33,7 +48,10 @@ export function Catalog({ initial, signedIn }: { initial: CatalogPage; signedIn:
       if (requestId.current === current) {
         setData({
           ...catalog,
-          courses: catalog.courses.map((course) => ({ ...course, ...likesDuringLoad.current.get(course.id) })),
+          courses: catalog.courses.map((course) => ({
+            ...course,
+            ...likesDuringLoad.current.get(course.id),
+          })),
         });
         setPage(nextPage);
       }
@@ -54,7 +72,9 @@ export function Catalog({ initial, signedIn }: { initial: CatalogPage; signedIn:
     likesDuringLoad.current.set(id, like);
     setData((current) => ({
       ...current,
-      courses: current.courses.map((course) => course.id === id ? { ...course, ...like } : course),
+      courses: current.courses.map((course) =>
+        course.id === id ? { ...course, ...like } : course,
+      ),
     }));
   }
 
@@ -64,14 +84,26 @@ export function Catalog({ initial, signedIn }: { initial: CatalogPage; signedIn:
       <div className="surface mb-6 grid gap-4 p-5 sm:grid-cols-3">
         <label className="grid gap-1.5 text-sm font-medium">
           Level
-          <select className={selectStyle} value={filters.level} onChange={(event) => update("level", event.target.value)}>
+          <select
+            className={selectStyle}
+            value={filters.level}
+            onChange={(event) => update("level", event.target.value)}
+          >
             <option value="">All levels</option>
-            {Object.entries(levelLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            {Object.entries(levelLabels).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
           </select>
         </label>
         <label className="grid gap-1.5 text-sm font-medium">
           Course type
-          <select className={selectStyle} value={filters.elective} onChange={(event) => update("elective", event.target.value)}>
+          <select
+            className={selectStyle}
+            value={filters.elective}
+            onChange={(event) => update("elective", event.target.value)}
+          >
             <option value="">All courses</option>
             <option value="true">Electives</option>
             <option value="false">Required</option>
@@ -79,19 +111,33 @@ export function Catalog({ initial, signedIn }: { initial: CatalogPage; signedIn:
         </label>
         <label className="grid gap-1.5 text-sm font-medium">
           Sort by
-          <select className={selectStyle} value={filters.sort} onChange={(event) => update("sort", event.target.value)}>
+          <select
+            className={selectStyle}
+            value={filters.sort}
+            onChange={(event) => update("sort", event.target.value)}
+          >
             <option value="popular">Popularity</option>
             <option value="title">Title</option>
           </select>
         </label>
       </div>
       <p className="mb-4 text-sm text-[var(--muted-foreground)]" role="status">
-        {pending ? "Loading courses…" : failed ? "" : `Courses found: ${data.total}`}
+        {pending
+          ? "Loading courses…"
+          : failed
+            ? ""
+            : `Courses found: ${data.total}`}
       </p>
       {failed ? (
         <div role="alert">
           <p>Could not load courses.</p>
-          <Button className="mt-3" variant="outline" onClick={() => load(filters, 1)}>Try again</Button>
+          <Button
+            className="mt-3"
+            variant="outline"
+            onClick={() => load(filters, 1)}
+          >
+            Try again
+          </Button>
         </div>
       ) : (
         <div aria-busy={pending}>
@@ -110,10 +156,27 @@ export function Catalog({ initial, signedIn }: { initial: CatalogPage; signedIn:
             <p>No matching courses. Try changing the filters.</p>
           )}
           {pageCount > 1 && (
-            <nav aria-label="Catalog pages" className="mt-6 flex flex-wrap items-center gap-3">
-              <Button variant="outline" disabled={pending || page === 1} onClick={() => load(filters, page - 1)}>Previous</Button>
-              <span aria-live="polite" className="text-sm">{page} of {pageCount}</span>
-              <Button variant="outline" disabled={pending || page === pageCount} onClick={() => load(filters, page + 1)}>Next</Button>
+            <nav
+              aria-label="Catalog pages"
+              className="mt-6 flex flex-wrap items-center gap-3"
+            >
+              <Button
+                variant="outline"
+                disabled={pending || page === 1}
+                onClick={() => load(filters, page - 1)}
+              >
+                Previous
+              </Button>
+              <span aria-live="polite" className="text-sm">
+                {page} of {pageCount}
+              </span>
+              <Button
+                variant="outline"
+                disabled={pending || page === pageCount}
+                onClick={() => load(filters, page + 1)}
+              >
+                Next
+              </Button>
             </nav>
           )}
         </div>

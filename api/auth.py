@@ -27,16 +27,22 @@ def token_response(user, response):
     response.headers["Cache-Control"] = "no-store"
     response.headers["Pragma"] = "no-cache"
     return AccessToken(
-        access_token=create_access_token(user.id), expires_in=settings.access_token_minutes * 60,
+        access_token=create_access_token(user.id),
+        expires_in=settings.access_token_minutes * 60,
     )
 
 
 @router.post(
-    "/register", status_code=201, response_model=AccessToken,
-    summary="Register a student", responses=documentation(409, 422, 503),
+    "/register",
+    status_code=201,
+    response_model=AccessToken,
+    summary="Register a student",
+    responses=documentation(409, 422, 503),
 )
 def register(data: Registration, db: SessionDep, response: Response):
-    user = services.register(db, data.email, data.name, data.password.get_secret_value())
+    user = services.register(
+        db, data.email, data.name, data.password.get_secret_value()
+    )
     return token_response(user, response)
 
 
@@ -45,7 +51,9 @@ async def read_credentials(request: Request) -> Credentials:
     body = bytearray()
     async for chunk in request.stream():
         if len(body) + len(chunk) > 8192:
-            raise services.ServiceError("invalid-credentials", "Incorrect email or password")
+            raise services.ServiceError(
+                "invalid-credentials", "Incorrect email or password"
+            )
         body.extend(chunk)
     try:
         if content_type == "application/x-www-form-urlencoded":
@@ -59,21 +67,35 @@ async def read_credentials(request: Request) -> Credentials:
 
 
 @router.post(
-    "/login", response_model=AccessToken, summary="Create an authenticated session",
+    "/login",
+    response_model=AccessToken,
+    summary="Create an authenticated session",
     responses=documentation(401, 429, 503),
-    openapi_extra={"requestBody": {"required": True, "content": {
-        "application/json": {"schema": Credentials.model_json_schema()},
-        "application/x-www-form-urlencoded": {"schema": {
-            "type": "object", "required": ["username", "password"], "properties": {
-                "username": {"type": "string"}, "password": {"type": "string", "format": "password"},
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/json": {"schema": Credentials.model_json_schema()},
+                "application/x-www-form-urlencoded": {
+                    "schema": {
+                        "type": "object",
+                        "required": ["username", "password"],
+                        "properties": {
+                            "username": {"type": "string"},
+                            "password": {"type": "string", "format": "password"},
+                        },
+                    }
+                },
             },
-        }},
-    }}},
+        }
+    },
 )
 async def login(request: Request, db: SessionDep, response: Response):
     credentials = await read_credentials(request)
     request.state.principal = credentials.email[:254].strip().lower()
-    user = await run_in_threadpool(services.login, db, credentials.email, credentials.password.get_secret_value())
+    user = await run_in_threadpool(
+        services.login, db, credentials.email, credentials.password.get_secret_value()
+    )
     return token_response(user, response)
 
 

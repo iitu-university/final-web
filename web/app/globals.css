@@ -5,7 +5,8 @@
 @theme {
   --color-brand: #5145cd;
   --color-brand-dark: #4235b9;
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans:
+    "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
 :root {
@@ -38,7 +39,9 @@
 }
 
 @layer base {
-  * { border-color: var(--border); }
+  * {
+    border-color: var(--border);
+  }
 
   body {
     min-height: 100vh;
@@ -63,16 +66,16 @@
   .field {
     min-height: 2.75rem;
     border: 1px solid var(--border);
-    border-radius: .65rem;
+    border-radius: 0.65rem;
     background-color: var(--card);
-    padding: .55rem .8rem;
+    padding: 0.55rem 0.8rem;
     font-size: 1rem;
   }
 
   .eyebrow {
-    font-size: .8125rem;
+    font-size: 0.8125rem;
     font-weight: 700;
-    letter-spacing: .09em;
+    letter-spacing: 0.09em;
     text-transform: uppercase;
     color: var(--accent-text);
   }

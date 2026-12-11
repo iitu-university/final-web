@@ -35,7 +35,12 @@ def read_access_token(token: str) -> int:
         options={"require": ["exp", "sub", "iss"]},
     )
     subject = claims["sub"]
-    if not (isinstance(subject, str) and subject.isascii() and subject.isdecimal() and len(subject) <= 19):
+    if not (
+        isinstance(subject, str)
+        and subject.isascii()
+        and subject.isdecimal()
+        and len(subject) <= 19
+    ):
         raise jwt.InvalidTokenError("sub is not a user id")
     user_id = int(subject)
     if not 1 <= user_id <= MAX_USER_ID:

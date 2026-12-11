@@ -8,7 +8,16 @@ export const metadata: Metadata = {
   description: "Courses in web development, data, and design.",
 };
 
-export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({
+  children,
+}: Readonly<{ children: React.ReactNode }>) {
   await connection();
-  return <html lang="en"><body><NavBar />{children}</body></html>;
+  return (
+    <html lang="en">
+      <body>
+        <NavBar />
+        {children}
+      </body>
+    </html>
+  );
 }

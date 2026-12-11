@@ -8,28 +8,33 @@ cp .env.example .env
 docker compose up --build --wait
 ```
 
-| Адрес | Назначение |
-| --- | --- |
-| [localhost:3000](http://localhost:3000) | Интерфейс |
-| [localhost:8000/docs](http://localhost:8000/docs) | REST и контракт OpenAPI |
+| Адрес                                                   | Назначение                   |
+| ------------------------------------------------------- | ---------------------------- |
+| [localhost:3000](http://localhost:3000)                 | Интерфейс                    |
+| [localhost:8000/docs](http://localhost:8000/docs)       | REST и контракт OpenAPI      |
 | [localhost:8000/graphql](http://localhost:8000/graphql) | GraphiQL в режиме разработки |
-| [localhost:8000/health](http://localhost:8000/health) | Готовность API и базы |
-
+| [localhost:8000/health](http://localhost:8000/health)   | Готовность API и базы        |
 
 ### Демо-аккаунты студентов
 
-| E-mail | Пароль | Что показать |
-| --- | --- | --- |
-| `artem@example.test` | `artem` | Студент с записью |
-| `ilya@example.test` | `ilya` | Другой студент с записью |
+| E-mail                  | Пароль     | Что показать             |
+| ----------------------- | ---------- | ------------------------ |
+| `artem@example.test`    | `artem`    | Студент с записью        |
+| `ilya@example.test`     | `ilya`     | Другой студент с записью |
 | `yaroslav@example.test` | `yaroslav` | Студент с пустым списком |
-| `dilshat@example.test` | `dilshat` | Студент с пустым списком |
+| `dilshat@example.test`  | `dilshat`  | Студент с пустым списком |
 
 ### Администратор
 
-| E-mail | Пароль | Что показать |
-| --- | --- | --- |
+| E-mail               | Пароль  | Что показать                                              |
+| -------------------- | ------- | --------------------------------------------------------- |
 | `admin@example.test` | `admin` | Список записей в аккаунте и административные маршруты API |
+
+Войдите как администратор и откройте [Manage courses](http://localhost:3000/admin/courses).
+На этой странице можно создать, изменить или удалить курс. Ссылка **Lessons**
+открывает управление уроками. Сначала сохраните черновик урока, затем загрузите
+MP4, WebM или MOV. Максимальный размер задаёт `MAX_VIDEO_MB` (по умолчанию 50 МиБ).
+Видеофайлы хранятся в именованном томе Docker.
 
 ## Python в VS Code
 

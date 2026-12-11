@@ -31,7 +31,9 @@ class SQLCounterMiddleware:
         async def send_with_count(message):
             if message["type"] == "http.response.start":
                 headers = list(message.get("headers", []))
-                headers.append((b"x-sql-queries", str(counter["count"]).encode("ascii")))
+                headers.append(
+                    (b"x-sql-queries", str(counter["count"]).encode("ascii"))
+                )
                 message["headers"] = headers
             await send(message)
 

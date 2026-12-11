@@ -21,7 +21,9 @@ class Base(DeclarativeBase):
     type_annotation_map = {str: Text, datetime: DateTime(timezone=True)}
 
 
-engine = create_engine(settings.database_url, pool_pre_ping=True, connect_args={"connect_timeout": 3})
+engine = create_engine(
+    settings.database_url, pool_pre_ping=True, connect_args={"connect_timeout": 3}
+)
 SessionLocal = sessionmaker(engine, expire_on_commit=False)
 
 

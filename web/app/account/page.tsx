@@ -17,44 +17,71 @@ export default async function AccountPage() {
       if (!response.ok) throw new Error(`API error: ${response.status}`);
     }
     const courseCount = Number(coursesResponse.headers.get("X-Total-Count"));
-    const enrollments: { id: number; courseTitle: string; studentName: string }[] = await enrollmentsResponse.json();
+    const enrollments: {
+      id: number;
+      courseTitle: string;
+      studentName: string;
+    }[] = await enrollmentsResponse.json();
 
     return (
       <AccountLayout email={user.email} role="admin">
         <section aria-labelledby="admin-dashboard" className="mt-8">
-          <h2 id="admin-dashboard" className="text-xl font-semibold">Administration</h2>
-          <p className="mt-1 text-sm text-[var(--muted-foreground)]">Catalog overview</p>
+          <h2 id="admin-dashboard" className="text-xl font-semibold">
+            Administration
+          </h2>
+          <Link
+            href="/admin/courses"
+            className="mt-2 inline-block text-sm font-semibold text-[var(--accent-text)] hover:underline"
+          >
+            Manage courses
+          </Link>
           <dl className="mt-4 grid gap-3 sm:grid-cols-2">
             <Summary label="Courses" value={courseCount} />
             <Summary label="Enrollments" value={enrollments.length} />
           </dl>
           <h3 className="mt-8 text-lg font-semibold">Student enrollments</h3>
-          {!enrollments.length && <p className="mt-3">There are no enrollments yet.</p>}
+          {!enrollments.length && (
+            <p className="mt-3">There are no enrollments yet.</p>
+          )}
           <ul className="mt-3 divide-y surface px-4">
             {enrollments.map((enrollment) => (
-              <li key={enrollment.id} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-3 text-sm">
+              <li
+                key={enrollment.id}
+                className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-3 text-sm"
+              >
                 <span>{enrollment.studentName}</span>
-                <span className="text-[var(--muted-foreground)]">{enrollment.courseTitle}</span>
+                <span className="text-[var(--muted-foreground)]">
+                  {enrollment.courseTitle}
+                </span>
               </li>
             ))}
           </ul>
         </section>
         <form action={logout} className="mt-8">
-          <Button type="submit" variant="outline">Log out</Button>
+          <Button type="submit" variant="outline">
+            Log out
+          </Button>
         </form>
       </AccountLayout>
     );
   }
 
-  if (user.studentId === null) throw new Error("Student account has no linked profile.");
+  if (user.studentId === null)
+    throw new Error("Student account has no linked profile.");
   const response = await apiFetch(`/students/${user.studentId}`, { headers });
   if (!response.ok) throw new Error(`API error: ${response.status}`);
-  const student = (await response.json()) as { id: number; name: string; email: string };
+  const student = (await response.json()) as {
+    id: number;
+    name: string;
+    email: string;
+  };
 
   return (
     <AccountLayout email={user.email} role="student">
       <section aria-labelledby="student-profile" className="mt-8 surface p-5">
-        <h2 id="student-profile" className="text-xl font-semibold">Student profile</h2>
+        <h2 id="student-profile" className="text-xl font-semibold">
+          Student profile
+        </h2>
         <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-5 gap-y-2 text-sm">
           <dt className="font-medium">Name</dt>
           <dd>{student.name}</dd>
@@ -63,12 +90,17 @@ export default async function AccountPage() {
           <dt className="font-medium">Profile email</dt>
           <dd className="break-all">{student.email}</dd>
         </dl>
-        <Link href="/my-courses" className="mt-5 inline-flex text-sm font-semibold text-brand hover:underline">
+        <Link
+          href="/my-courses"
+          className="mt-5 inline-flex text-sm font-semibold text-brand hover:underline"
+        >
           My courses
         </Link>
       </section>
       <form action={logout} className="mt-8">
-        <Button type="submit" variant="outline">Log out</Button>
+        <Button type="submit" variant="outline">
+          Log out
+        </Button>
       </form>
     </AccountLayout>
   );

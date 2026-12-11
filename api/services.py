@@ -8,8 +8,9 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 
-from models import Course, CourseLike, Enrollment, Student, User
+from models import Course, CourseLike, Enrollment, Lesson, Student, User
 from security import DUMMY_HASH, password_hash
+from video_storage import remove_video
 
 LOGIN_WINDOW_SECONDS = 900
 LOGIN_FAILURE_LIMIT = 5
@@ -22,7 +23,9 @@ class ServiceError(Exception):
     message: str
     retry_after: int | None
 
-    def __init__(self, code: str, message: str, *, retry_after: int | None = None) -> None:
+    def __init__(
+        self, code: str, message: str, *, retry_after: int | None = None
+    ) -> None:
         super().__init__(message)
         self.message = message
         self.code = code
@@ -84,7 +87,12 @@ def register(db, email, name, password):
     try:
         db.add(student)
         db.flush()
-        user = User(email=email, role="student", student_id=student.id, password_hash=password_hash.hash(password))
+        user = User(
+            email=email,
+            role="student",
+            student_id=student.id,
+            password_hash=password_hash.hash(password),
+        )
         db.add(user)
         commit(db, EMAIL_ERRORS)
     except IntegrityError as error:
@@ -99,14 +107,29 @@ def login(db, email, password):
     email = email.strip().lower()
     with login_lock:
         now = monotonic()
-        while login_events and next(iter(login_events.values()))[-1] <= now - LOGIN_WINDOW_SECONDS:
+        while (
+            login_events
+            and next(iter(login_events.values()))[-1] <= now - LOGIN_WINDOW_SECONDS
+        ):
             login_events.popitem(last=False)
-        failures = [attempt for attempt in login_events.get(email, []) if attempt > now - LOGIN_WINDOW_SECONDS]
+        failures = [
+            attempt
+            for attempt in login_events.get(email, [])
+            if attempt > now - LOGIN_WINDOW_SECONDS
+        ]
         if len(failures) >= LOGIN_FAILURE_LIMIT:
             retry = max(1, ceil(failures[0] + LOGIN_WINDOW_SECONDS - now))
-            raise ServiceError("rate-limited", "Too many login attempts", retry_after=retry)
-        user = db.scalar(select(User).where(User.email == email)) if len(email) <= 254 else None
-        valid = password_hash.verify(password[:128], user.password_hash if user else DUMMY_HASH)
+            raise ServiceError(
+                "rate-limited", "Too many login attempts", retry_after=retry
+            )
+        user = (
+            db.scalar(select(User).where(User.email == email))
+            if len(email) <= 254
+            else None
+        )
+        valid = password_hash.verify(
+            password[:128], user.password_hash if user else DUMMY_HASH
+        )
         if user is None or len(password) > 128 or not valid:
             login_events[email] = [*failures, monotonic()]
             login_events.move_to_end(email)
@@ -119,6 +142,9 @@ def login(db, email, password):
 class CourseRecord:
     course: Course
     enrolled_count: int
+    lesson_count: int = 0
+    duration_seconds: int = 0
+    liked_by_me: bool = False
 
 
 def course_query():
@@ -127,12 +153,39 @@ def course_query():
         .group_by(Enrollment.course_id)
         .subquery()
     )
-    return select(Course, func.coalesce(enrollments.c.total, 0)).outerjoin(
-        enrollments, enrollments.c.course_id == Course.id,
+    lessons = (
+        select(
+            Lesson.course_id,
+            func.count().label("total"),
+            func.sum(Lesson.duration_seconds).label("duration"),
+        )
+        .where(Lesson.video_key.is_not(None))
+        .group_by(Lesson.course_id)
+        .subquery()
+    )
+    return (
+        select(
+            Course,
+            func.coalesce(enrollments.c.total, 0),
+            func.coalesce(lessons.c.total, 0),
+            func.coalesce(lessons.c.duration, 0),
+        )
+        .outerjoin(enrollments, enrollments.c.course_id == Course.id)
+        .outerjoin(lessons, lessons.c.course_id == Course.id)
     )
 
 
-def list_courses(db, *, level=None, is_elective=None, q=None, sort="popular", page=1, page_size=20):
+def list_courses(
+    db,
+    *,
+    level=None,
+    is_elective=None,
+    q=None,
+    sort="popular",
+    page=1,
+    page_size=20,
+    viewer_id=None,
+):
     filters = []
     if level is not None:
         filters.append(Course.level == level)
@@ -143,15 +196,31 @@ def list_courses(db, *, level=None, is_elective=None, q=None, sort="popular", pa
     total = db.scalar(select(func.count()).select_from(Course).where(*filters))
     if (page - 1) * page_size >= total:
         return [], total
-    order = {"title": (Course.title, Course.id), "popular": (Course.likes.desc(), Course.title, Course.id)}
+    order = {
+        "title": (Course.title, Course.id),
+        "popular": (Course.likes.desc(), Course.title, Course.id),
+    }
+    query = course_query()
+    if viewer_id is not None:
+        liked = select(CourseLike.user_id).where(
+            CourseLike.course_id == Course.id, CourseLike.user_id == viewer_id
+        )
+        query = query.add_columns(liked.exists())
     results = db.execute(
-        course_query().where(*filters).order_by(*order[sort]).offset((page - 1) * page_size).limit(page_size),
+        query.where(*filters)
+        .order_by(*order[sort])
+        .offset((page - 1) * page_size)
+        .limit(page_size)
     )
-    return [CourseRecord(course, count) for course, count in results], total
+    return [CourseRecord(*row) for row in results], total
 
 
 def get_course(db, course_id):
-    query = course_query().where(Course.id == course_id).execution_options(populate_existing=True)
+    query = (
+        course_query()
+        .where(Course.id == course_id)
+        .execution_options(populate_existing=True)
+    )
     row = db.execute(query).one_or_none()
     if row is None:
         raise ServiceError("course-not-found", "Course not found")
@@ -159,45 +228,77 @@ def get_course(db, course_id):
 
 
 def courses_by_id(db, ids):
-    return {course.id: CourseRecord(course, count) for course, count in db.execute(
-        course_query().where(Course.id.in_(ids)),
-    )}
+    return {
+        row[0].id: CourseRecord(*row)
+        for row in db.execute(
+            course_query().where(Course.id.in_(ids)),
+        )
+    }
 
 
 def create_course(db, fields):
     course = Course(**fields)
     db.add(course)
-    commit(db, {"courses_pkey": ("course-id-taken", "A course with this ID already exists")})
+    commit(
+        db,
+        {"courses_pkey": ("course-id-taken", "A course with this ID already exists")},
+    )
     return CourseRecord(course, 0)
 
 
 def update_course(db, course_id, fields):
-    result = db.execute(update(Course).where(Course.id == course_id).values(**fields).returning(Course.id))
+    result = db.execute(
+        update(Course)
+        .where(Course.id == course_id)
+        .values(**fields)
+        .returning(Course.id)
+    )
     if result.scalar_one_or_none() is None:
         raise ServiceError("course-not-found", "Course not found")
     db.commit()
     return get_course(db, course_id)
 
 
+def lock_course(db, course_id):
+    if (
+        db.scalar(select(Course.id).where(Course.id == course_id).with_for_update())
+        is None
+    ):
+        raise ServiceError("course-not-found", "Course not found")
+
+
 def delete_course(db, course_id):
+    lock_course(db, course_id)
+    video_keys = db.scalars(
+        select(Lesson.video_key).where(Lesson.course_id == course_id)
+    ).all()
     try:
-        removed = db.scalar(delete(Course).where(Course.id == course_id).returning(Course.id))
+        removed = db.scalar(
+            delete(Course).where(Course.id == course_id).returning(Course.id)
+        )
     except IntegrityError as error:
         db.rollback()
         if error.orig.diag.constraint_name == "enrollments_course_id_fkey":
-            raise ServiceError("course-has-enrollments", "Students are enrolled in this course") from None
+            raise ServiceError(
+                "course-has-enrollments", "Students are enrolled in this course"
+            ) from None
         raise
     if removed is None:
         raise ServiceError("course-not-found", "Course not found")
     db.commit()
+    for key in video_keys:
+        remove_video(key)
 
 
 def like_course(db, user, course_id):
     user = require_user(user)
     try:
         db.execute(
-            insert(CourseLike).values(course_id=course_id, user_id=user.id)
-            .on_conflict_do_nothing(index_elements=[CourseLike.course_id, CourseLike.user_id])
+            insert(CourseLike)
+            .values(course_id=course_id, user_id=user.id)
+            .on_conflict_do_nothing(
+                index_elements=[CourseLike.course_id, CourseLike.user_id]
+            )
         )
     except IntegrityError as error:
         db.rollback()
@@ -210,7 +311,11 @@ def like_course(db, user, course_id):
 
 def unlike_course(db, user, course_id):
     user = require_user(user)
-    db.execute(delete(CourseLike).where(CourseLike.course_id == course_id, CourseLike.user_id == user.id))
+    db.execute(
+        delete(CourseLike).where(
+            CourseLike.course_id == course_id, CourseLike.user_id == user.id
+        )
+    )
     db.commit()
     return get_course(db, course_id)
 
@@ -227,11 +332,17 @@ def enroll(db, user, student_id, course_id):
     require_student_access(user, student_id)
     entry = Enrollment(student_id=student_id, course_id=course_id)
     db.add(entry)
-    commit(db, {
-        "enrollments_course_id_student_id_key": ("already-enrolled", "You are already enrolled in this course"),
-        "enrollments_student_id_fkey": ("student-not-found", "Student not found"),
-        "enrollments_course_id_fkey": ("course-not-found", "Course not found"),
-    })
+    commit(
+        db,
+        {
+            "enrollments_course_id_student_id_key": (
+                "already-enrolled",
+                "You are already enrolled in this course",
+            ),
+            "enrollments_student_id_fkey": ("student-not-found", "Student not found"),
+            "enrollments_course_id_fkey": ("course-not-found", "Course not found"),
+        },
+    )
     return entry
 
 
@@ -241,14 +352,20 @@ def cancel_enrollment(db, user, enrollment_id):
     if entry is None:
         raise ServiceError("enrollment-not-found", "Enrollment not found")
     require_student_access(user, entry.student_id)
-    removed = db.scalar(delete(Enrollment).where(Enrollment.id == enrollment_id).returning(Enrollment.id))
+    removed = db.scalar(
+        delete(Enrollment)
+        .where(Enrollment.id == enrollment_id)
+        .returning(Enrollment.id)
+    )
     if removed is None:
         raise ServiceError("enrollment-not-found", "Enrollment not found")
     db.commit()
 
 
 def enrollments_query():
-    return select(Enrollment).order_by(Enrollment.enrolled_at.desc(), Enrollment.id.desc())
+    return select(Enrollment).order_by(
+        Enrollment.enrolled_at.desc(), Enrollment.id.desc()
+    )
 
 
 def list_enrollments(db, *, student_id=None, course_id=None, limit=100):
@@ -267,8 +384,12 @@ def list_students(db, limit):
 def enrollment_details(db, student_id=None):
     query = (
         select(
-            Enrollment.id, Enrollment.course_id, Course.title.label("course_title"),
-            Enrollment.student_id, Student.name.label("student_name"), Enrollment.enrolled_at,
+            Enrollment.id,
+            Enrollment.course_id,
+            Course.title.label("course_title"),
+            Enrollment.student_id,
+            Student.name.label("student_name"),
+            Enrollment.enrolled_at,
         )
         .join(Enrollment.course)
         .join(Enrollment.student)
@@ -281,7 +402,9 @@ def enrollment_details(db, student_id=None):
 
 def course_stats(db):
     return db.execute(
-        select(Course.id.label("course_id"), func.count(Enrollment.id).label("enrolled"))
+        select(
+            Course.id.label("course_id"), func.count(Enrollment.id).label("enrolled")
+        )
         .outerjoin(Course.enrollments)
         .group_by(Course.id)
         .order_by(func.count(Enrollment.id).desc(), Course.id)

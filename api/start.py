@@ -15,7 +15,9 @@ def configure_local_environment():
         if not password.is_file():
             raise SystemExit("Set DATABASE_URL when using a custom PostgreSQL password")
         value = password.read_text().strip()
-        os.environ["DATABASE_URL"] = f"postgresql+psycopg://catalog:{value}@db:5432/catalog"
+        os.environ["DATABASE_URL"] = (
+            f"postgresql+psycopg://catalog:{value}@db:5432/catalog"
+        )
 
 
 if __name__ == "__main__":
@@ -24,4 +26,15 @@ if __name__ == "__main__":
         os.execvp(sys.argv[1], sys.argv[1:])
     subprocess.run(["alembic", "upgrade", "head"], check=True)
     subprocess.run(["python", "-m", "seed_data"], check=True)
-    os.execvp("uvicorn", ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"])
+    os.execvp(
+        "uvicorn",
+        [
+            "uvicorn",
+            "main:app",
+            "--host",
+            "0.0.0.0",
+            "--port",
+            "8000",
+            "--no-access-log",
+        ],
+    )

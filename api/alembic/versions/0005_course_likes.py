@@ -23,7 +23,10 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.add_column("courses", sa.Column("likes", sa.Integer(), server_default=sa.text("0"), nullable=False))
+    op.add_column(
+        "courses",
+        sa.Column("likes", sa.Integer(), server_default=sa.text("0"), nullable=False),
+    )
     op.execute("""
         UPDATE courses SET likes = (
             SELECT COUNT(*) FROM course_likes WHERE course_likes.course_id = courses.id

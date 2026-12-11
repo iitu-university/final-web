@@ -14,7 +14,9 @@ export async function readProblem(response: Response): Promise<{
   detail?: string;
   errors?: { field: string; message: string }[];
 }> {
-  if (response.headers.get("content-type")?.includes("application/problem+json")) {
+  if (
+    response.headers.get("content-type")?.includes("application/problem+json")
+  ) {
     return response.json();
   }
   return {};

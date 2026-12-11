@@ -14,15 +14,28 @@ class Settings(BaseModel):
     graphql_introspection: bool = True
     admin_email: str = ""
     admin_password: str = Field(default="", repr=False)
+    video_dir: str = Field(default="/data/videos", min_length=1)
+    max_video_mb: int = Field(default=50, ge=1)
 
     @field_validator("frontend_origin")
     @classmethod
     def validate_origin(cls, value: str):
         origin = urlsplit(value)
-        if origin.scheme not in ("http", "https") or not origin.hostname or "*" in value:
+        if (
+            origin.scheme not in ("http", "https")
+            or not origin.hostname
+            or "*" in value
+        ):
             raise ValueError("Set FRONTEND_ORIGIN to an exact HTTP or HTTPS origin")
-        if origin.path or origin.query or origin.fragment or origin.username is not None:
-            raise ValueError("FRONTEND_ORIGIN must contain only scheme, host and optional port")
+        if (
+            origin.path
+            or origin.query
+            or origin.fragment
+            or origin.username is not None
+        ):
+            raise ValueError(
+                "FRONTEND_ORIGIN must contain only scheme, host and optional port"
+            )
         return value
 
     @property
@@ -33,11 +46,15 @@ class Settings(BaseModel):
 @lru_cache
 def get_settings():
     try:
-        return Settings.model_validate({
-            name: os.environ[name.upper()]
-            for name in Settings.model_fields
-            if name.upper() in os.environ
-        })
+        return Settings.model_validate(
+            {
+                name: os.environ[name.upper()]
+                for name in Settings.model_fields
+                if name.upper() in os.environ
+            }
+        )
     except ValidationError as error:
-        fields = ", ".join(item["loc"][0].upper() for item in error.errors(include_input=False))
+        fields = ", ".join(
+            item["loc"][0].upper() for item in error.errors(include_input=False)
+        )
         raise SystemExit(f"Check required environment settings: {fields}") from None

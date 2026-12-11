@@ -69,6 +69,7 @@ class Context(BaseContext):
         super().__init__()
         self.db = db
         self.user = user
+
         async def load_courses(keys):
             records = services.courses_by_id(db, keys)
             return [as_course(records[key]) for key in keys]
@@ -79,7 +80,9 @@ class Context(BaseContext):
         self.enrollments_of_student = batch_loader(db, Enrollment.student_id, many=True)
 
 
-def get_context(db: SessionDep, user: Annotated[User | None, Depends(get_optional_user)]) -> Context:
+def get_context(
+    db: SessionDep, user: Annotated[User | None, Depends(get_optional_user)]
+) -> Context:
     return Context(db, user)
 
 
@@ -88,7 +91,12 @@ class IsAuthenticated(BasePermission):
 
     def has_permission(self, source, info: Info, **kwargs) -> bool:
         user = info.context.user
-        return UserType(id=user.id, email=user.email, role=user.role, student_id=user.student_id) is not None
+        return (
+            UserType(
+                id=user.id, email=user.email, role=user.role, student_id=user.student_id
+            )
+            is not None
+        )
 
 
 class IsAdmin(BasePermission):
@@ -134,9 +142,14 @@ class CourseType:
 def as_course(record):
     course = record.course
     return CourseType(
-        id=strawberry.ID(course.id), title=course.title, description=course.description,
-        credits=course.credits, is_elective=course.is_elective, likes=course.likes,
-        level=course.level, enrolled_count=record.enrolled_count,
+        id=strawberry.ID(course.id),
+        title=course.title,
+        description=course.description,
+        credits=course.credits,
+        is_elective=course.is_elective,
+        likes=course.likes,
+        level=course.level,
+        enrolled_count=record.enrolled_count,
     )
 
 
@@ -206,14 +219,18 @@ class Query:
     @strawberry.field(permission_classes=[IsAuthenticated])
     def me(self, info: Info) -> UserType:
         user = info.context.user
-        return UserType(id=user.id, email=user.email, role=user.role, student_id=user.student_id)
+        return UserType(
+            id=user.id, email=user.email, role=user.role, student_id=user.student_id
+        )
 
     @strawberry.field
     def courses(
         self, info: Info, is_elective: bool | None = None, limit: int = 20
     ) -> list[CourseType]:
         records, _ = services.list_courses(
-            info.context.db, is_elective=is_elective, page_size=check_limit(limit),
+            info.context.db,
+            is_elective=is_elective,
+            page_size=check_limit(limit),
         )
         return [as_course(record) for record in records]
 
@@ -249,11 +266,16 @@ class Mutation:
     def enroll(self, info: Info, input: EnrollInput) -> EnrollPayload:
         try:
             enrollment = services.enroll(
-                info.context.db, info.context.user, parse_id(input.student_id), str(input.course_id)
+                info.context.db,
+                info.context.user,
+                parse_id(input.student_id),
+                str(input.course_id),
             )
         except services.ServiceError as err:
             if err.code == "forbidden":
-                raise GraphQLError("Access denied", extensions={"code": "forbidden"}) from None
+                raise GraphQLError(
+                    "Access denied", extensions={"code": "forbidden"}
+                ) from None
             return EnrollPayload(user_errors=as_user_errors(err))
         return EnrollPayload(enrollment=enrollment)
 
@@ -282,19 +304,25 @@ extensions = [
 if settings.production or not settings.graphql_introspection:
     extensions.append(DisableIntrospection())
 
+
 class CatalogSchema(strawberry.Schema):
     @staticmethod
     def process_errors(errors, execution_context=None):
         for error in errors:
             if should_mask(error):
                 logging.getLogger("uvicorn.error").error(
-                    "graphql request error kind=%s", type(error.original_error).__name__,
+                    "graphql request error kind=%s",
+                    type(error.original_error).__name__,
                 )
 
 
 schema = CatalogSchema(query=Query, mutation=Mutation, extensions=extensions)
 graphql_app = GraphQLRouter(
-    schema, context_getter=get_context, allow_queries_via_get=False,
+    schema,
+    context_getter=get_context,
+    allow_queries_via_get=False,
     graphql_ide=None if settings.production else "graphiql",
 )
-graphql_app.routes[:] = [route for route in graphql_app.routes if not isinstance(route, WebSocketRoute)]
+graphql_app.routes[:] = [
+    route for route in graphql_app.routes if not isinstance(route, WebSocketRoute)
+]
