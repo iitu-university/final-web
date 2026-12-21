@@ -8,7 +8,17 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 
-from models import Course, CourseLike, Enrollment, Lesson, Student, User
+from events import publish
+from models import (
+    Course,
+    CourseLike,
+    Enrollment,
+    Favorite,
+    Lesson,
+    LessonProgress,
+    Student,
+    User,
+)
 from security import DUMMY_HASH, password_hash
 from video_storage import remove_video
 
@@ -145,6 +155,7 @@ class CourseRecord:
     lesson_count: int = 0
     duration_seconds: int = 0
     liked_by_me: bool = False
+    is_favorite: bool | None = None
 
 
 def course_query():
@@ -185,6 +196,7 @@ def list_courses(
     page=1,
     page_size=20,
     viewer_id=None,
+    student_id=None,
 ):
     filters = []
     if level is not None:
@@ -206,6 +218,12 @@ def list_courses(
             CourseLike.course_id == Course.id, CourseLike.user_id == viewer_id
         )
         query = query.add_columns(liked.exists())
+    if student_id is not None:
+        query = query.add_columns(
+            select(Favorite.course_id)
+            .where(Favorite.course_id == Course.id, Favorite.student_id == student_id)
+            .exists()
+        )
     results = db.execute(
         query.where(*filters)
         .order_by(*order[sort])
@@ -243,6 +261,7 @@ def create_course(db, fields):
         db,
         {"courses_pkey": ("course-id-taken", "A course with this ID already exists")},
     )
+    publish("course.updated", course.id)
     return CourseRecord(course, 0)
 
 
@@ -256,6 +275,7 @@ def update_course(db, course_id, fields):
     if result.scalar_one_or_none() is None:
         raise ServiceError("course-not-found", "Course not found")
     db.commit()
+    publish("course.updated", course_id)
     return get_course(db, course_id)
 
 
@@ -270,7 +290,9 @@ def lock_course(db, course_id):
 def delete_course(db, course_id):
     lock_course(db, course_id)
     video_keys = db.scalars(
-        select(Lesson.video_key).where(Lesson.course_id == course_id)
+        select(func.coalesce(Lesson.video_key, Lesson.archived_video_key)).where(
+            Lesson.course_id == course_id
+        )
     ).all()
     try:
         removed = db.scalar(
@@ -286,6 +308,7 @@ def delete_course(db, course_id):
     if removed is None:
         raise ServiceError("course-not-found", "Course not found")
     db.commit()
+    publish("course.deleted", course_id)
     for key in video_keys:
         remove_video(key)
 
@@ -306,7 +329,9 @@ def like_course(db, user, course_id):
             raise ServiceError("course-not-found", "Course not found") from None
         raise
     db.commit()
-    return get_course(db, course_id)
+    record = get_course(db, course_id)
+    publish("course.liked", course_id, likes=record.course.likes)
+    return record
 
 
 def unlike_course(db, user, course_id):
@@ -317,7 +342,9 @@ def unlike_course(db, user, course_id):
         )
     )
     db.commit()
-    return get_course(db, course_id)
+    record = get_course(db, course_id)
+    publish("course.liked", course_id, likes=record.course.likes)
+    return record
 
 
 def get_student(db, user, student_id):
@@ -343,7 +370,16 @@ def enroll(db, user, student_id, course_id):
             "enrollments_course_id_fkey": ("course-not-found", "Course not found"),
         },
     )
+    publish("enrollment.created", course_id, enrolled=enrollment_count(db, course_id))
     return entry
+
+
+def enrollment_count(db, course_id):
+    return db.scalar(
+        select(func.count())
+        .select_from(Enrollment)
+        .where(Enrollment.course_id == course_id)
+    )
 
 
 def cancel_enrollment(db, user, enrollment_id):
@@ -352,6 +388,7 @@ def cancel_enrollment(db, user, enrollment_id):
     if entry is None:
         raise ServiceError("enrollment-not-found", "Enrollment not found")
     require_student_access(user, entry.student_id)
+    course_id = entry.course_id
     removed = db.scalar(
         delete(Enrollment)
         .where(Enrollment.id == enrollment_id)
@@ -360,6 +397,7 @@ def cancel_enrollment(db, user, enrollment_id):
     if removed is None:
         raise ServiceError("enrollment-not-found", "Enrollment not found")
     db.commit()
+    publish("enrollment.deleted", course_id, enrolled=enrollment_count(db, course_id))
 
 
 def enrollments_query():
@@ -368,20 +406,24 @@ def enrollments_query():
     )
 
 
-def list_enrollments(db, *, student_id=None, course_id=None, limit=100):
+def list_enrollments(db, *, student_id=None, course_id=None, limit=20, page=1):
     query = enrollments_query()
     if student_id is not None:
         query = query.where(Enrollment.student_id == student_id)
     if course_id is not None:
         query = query.where(Enrollment.course_id == course_id)
-    return list(db.scalars(query.limit(limit)))
+    return list(db.scalars(query.offset((page - 1) * limit).limit(limit)))
 
 
-def list_students(db, limit):
-    return list(db.scalars(select(Student).order_by(Student.id).limit(limit)))
+def list_students(db, limit, page=1):
+    return list(
+        db.scalars(
+            select(Student).order_by(Student.id).offset((page - 1) * limit).limit(limit)
+        )
+    )
 
 
-def enrollment_details(db, student_id=None):
+def enrollment_details(student_id=None, course_id=None):
     query = (
         select(
             Enrollment.id,
@@ -397,15 +439,162 @@ def enrollment_details(db, student_id=None):
     )
     if student_id is not None:
         query = query.where(Enrollment.student_id == student_id)
-    return db.execute(query).all()
+    if course_id is not None:
+        query = query.where(Enrollment.course_id == course_id)
+    return query
 
 
-def course_stats(db):
-    return db.execute(
+def course_stats():
+    return (
         select(
             Course.id.label("course_id"), func.count(Enrollment.id).label("enrolled")
         )
         .outerjoin(Course.enrollments)
         .group_by(Course.id)
         .order_by(func.count(Enrollment.id).desc(), Course.id)
-    ).all()
+    )
+
+
+@dataclass
+class Progress:
+    completed_lesson_ids: list[int]
+    completed_lessons: int
+    total_lessons: int
+    percent: int
+    next_lesson_id: int | None
+
+
+def progress_by_enrollment(db, enrollment_ids):
+    """One statement for all students/courses, including empty or draft-only courses."""
+    rows = db.execute(
+        select(Enrollment.id, Lesson.id, LessonProgress.completed_at)
+        .join(Lesson, Lesson.course_id == Enrollment.course_id)
+        .outerjoin(
+            LessonProgress,
+            (LessonProgress.lesson_id == Lesson.id)
+            & (LessonProgress.student_id == Enrollment.student_id),
+        )
+        .where(Enrollment.id.in_(enrollment_ids), Lesson.video_key.is_not(None))
+        .order_by(Enrollment.id, Lesson.position, Lesson.id)
+    )
+    result = {key: Progress([], 0, 0, 0, None) for key in enrollment_ids}
+    for enrollment_id, lesson_id, completed_at in rows:
+        progress = result[enrollment_id]
+        progress.total_lessons += 1
+        if completed_at is not None:
+            progress.completed_lesson_ids.append(lesson_id)
+            progress.completed_lessons += 1
+        elif progress.next_lesson_id is None:
+            progress.next_lesson_id = lesson_id
+    for item in result.values():
+        if item.total_lessons:
+            item.percent = 100 * item.completed_lessons // item.total_lessons
+    return result
+
+
+def course_progress(db, user, course_id):
+    if db.get(Course, course_id) is None:
+        raise ServiceError("course-not-found", "Course not found")
+    enrollment_id = db.scalar(
+        select(Enrollment.id).where(
+            Enrollment.course_id == course_id, Enrollment.student_id == user.student_id
+        )
+    )
+    if enrollment_id is None:
+        return Progress([], 0, 0, 0, None)
+    return progress_by_enrollment(db, [enrollment_id])[enrollment_id]
+
+
+def set_progress(db, user, lesson_id, completed):
+    lesson = db.scalar(
+        select(Lesson).where(Lesson.id == lesson_id).with_for_update(read=True)
+    )
+    if lesson is None or (not lesson.has_video and user.role != "admin"):
+        raise ServiceError("lesson-not-found", "Lesson not found")
+    enrollment_id = db.scalar(
+        select(Enrollment.id)
+        .where(
+            Enrollment.course_id == lesson.course_id,
+            Enrollment.student_id == user.student_id,
+        )
+        .with_for_update(read=True)
+    )
+    if user.role != "student" or enrollment_id is None:
+        raise ServiceError("forbidden", "Only enrolled students can update progress")
+    if completed:
+        db.execute(
+            insert(LessonProgress)
+            .values(student_id=user.student_id, lesson_id=lesson_id)
+            .on_conflict_do_nothing()
+        )
+    else:
+        db.execute(
+            delete(LessonProgress).where(
+                LessonProgress.student_id == user.student_id,
+                LessonProgress.lesson_id == lesson_id,
+            )
+        )
+    progress = progress_by_enrollment(db, [enrollment_id])[enrollment_id]
+    db.commit()
+    return progress
+
+
+def student_profile(user):
+    if user.role != "student" or user.student_id is None:
+        raise ServiceError("forbidden", "A student account is required")
+    return user.student_id
+
+
+def favorites(user):
+    student_id = student_profile(user)
+    return (
+        select(Course.id, Course.title, Course.level, Course.credits)
+        .join(Favorite, Favorite.course_id == Course.id)
+        .where(Favorite.student_id == student_id)
+        .order_by(Favorite.saved_at.desc(), Course.id)
+    )
+
+
+def set_favorite(db, user, course_id, saved):
+    student_id = student_profile(user)
+    lock_course(db, course_id)
+    if saved:
+        db.execute(
+            insert(Favorite)
+            .values(course_id=course_id, student_id=student_id)
+            .on_conflict_do_nothing()
+        )
+    else:
+        db.execute(
+            delete(Favorite).where(
+                Favorite.course_id == course_id, Favorite.student_id == student_id
+            )
+        )
+    db.commit()
+
+
+class UserRateLimit:
+    """Rolling one-minute window shared by all assistant routes in this process."""
+
+    def __init__(self, limit):
+        self.limit = limit
+        self.history = OrderedDict()
+        self.lock = Lock()
+
+    def check(self, user_id):
+        with self.lock:
+            now = monotonic()
+            while self.history and next(iter(self.history.values()))[-1] <= now - 60:
+                self.history.popitem(last=False)
+            recent = [t for t in self.history.get(user_id, []) if t > now - 60]
+            if len(recent) >= self.limit:
+                raise ServiceError(
+                    "rate-limited",
+                    "Too many requests. Try again in a minute.",
+                    retry_after=max(1, ceil(recent[0] + 60 - now)),
+                )
+            self.history[user_id] = [*recent, now]
+            self.history.move_to_end(user_id)
+
+
+assistant_limit = UserRateLimit(10)

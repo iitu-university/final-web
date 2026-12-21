@@ -9,8 +9,8 @@ import strawberry
 from fastapi import Depends
 from starlette.routing import WebSocketRoute
 from graphql import GraphQLError
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, aliased
 from strawberry.dataloader import DataLoader
 from strawberry.extensions import (
     DisableIntrospection,
@@ -25,10 +25,12 @@ from strawberry.types import Info
 import services
 from auth import SessionDep, get_optional_user
 from config import settings
-from models import Enrollment, Student, User
+from models import Enrollment, Lesson, Student, User
 
 
-def check_limit(limit: int) -> int:
+def check_limit(limit: int, page: int) -> int:
+    if page < 1:
+        raise GraphQLError("page must be positive")
     if not 1 <= limit <= 100:
         raise GraphQLError("limit must be between 1 and 100")
     return limit
@@ -49,17 +51,31 @@ def should_mask(error: GraphQLError) -> bool:
     return original is not None and not isinstance(original, GraphQLError)
 
 
-def batch_loader(db: Session, column, many: bool = False) -> DataLoader:
+def grouped_loader(db: Session, column, page: int, limit: int) -> DataLoader:
+    """Apply a separate SQL window to each parent in a single batch."""
     model = column.class_
+    offset = (page - 1) * check_limit(limit, page)
 
-    async def load(keys: list) -> list:
-        rows = db.scalars(select(model).where(column.in_(keys))).all()
+    async def load(keys):
+        order = (
+            (Lesson.position, Lesson.id)
+            if model is Lesson
+            else (Enrollment.enrolled_at.desc(), Enrollment.id.desc())
+        )
+        rank = func.row_number().over(partition_by=column, order_by=order)
+        query = select(model, rank.label("rank")).where(column.in_(keys))
+        if model is Lesson:
+            query = query.where(Lesson.video_key.is_not(None))
+        ranked = query.subquery()
+        rows = db.scalars(
+            select(aliased(model, ranked))
+            .where(ranked.c.rank.between(offset + 1, offset + limit))
+            .order_by(ranked.c.rank)
+        )
         groups = defaultdict(list)
         for row in rows:
             groups[getattr(row, column.key)].append(row)
-        if many:
-            return [groups[key] for key in keys]
-        return [groups[key][0] if groups[key] else None for key in keys]
+        return [groups[key] for key in keys]
 
     return DataLoader(load_fn=load)
 
@@ -74,10 +90,36 @@ class Context(BaseContext):
             records = services.courses_by_id(db, keys)
             return [as_course(records[key]) for key in keys]
 
+        async def load_students(keys):
+            rows = db.scalars(select(Student).where(Student.id.in_(keys)))
+            by_id = {row.id: row for row in rows}
+            return [by_id.get(key) for key in keys]
+
+        async def load_counts(keys):
+            counts = dict(
+                db.execute(
+                    select(Enrollment.student_id, func.count())
+                    .where(Enrollment.student_id.in_(keys))
+                    .group_by(Enrollment.student_id)
+                ).all()
+            )
+            return [counts.get(key, 0) for key in keys]
+
+        async def load_progress(keys):
+            records = services.progress_by_enrollment(db, keys)
+            return [records[key] for key in keys]
+
+        self.enrollment_counts = DataLoader(load_fn=load_counts)
+        self.progress_loader = DataLoader(load_fn=load_progress)
         self.course_loader = DataLoader(load_fn=load_courses)
-        self.student_loader = batch_loader(db, Student.id)
-        self.enrollments_of_course = batch_loader(db, Enrollment.course_id, many=True)
-        self.enrollments_of_student = batch_loader(db, Enrollment.student_id, many=True)
+        self.student_loader = DataLoader(load_fn=load_students)
+        self.pages = {}
+
+    def page_loader(self, column, page, limit):
+        key = (column, page, limit)
+        if key not in self.pages:
+            self.pages[key] = grouped_loader(self.db, column, page, limit)
+        return self.pages[key]
 
 
 def get_context(
@@ -90,13 +132,7 @@ class IsAuthenticated(BasePermission):
     message = "Authentication required"
 
     def has_permission(self, source, info: Info, **kwargs) -> bool:
-        user = info.context.user
-        return (
-            UserType(
-                id=user.id, email=user.email, role=user.role, student_id=user.student_id
-            )
-            is not None
-        )
+        return info.context.user is not None
 
 
 class IsAdmin(BasePermission):
@@ -123,6 +159,24 @@ class UserType:
     student_id: strawberry.ID | None
 
 
+@strawberry.type(name="Lesson")
+class LessonType:
+    id: strawberry.ID
+    position: int
+    title: str
+    duration_seconds: int
+    is_preview: bool
+
+
+@strawberry.type(name="Progress")
+class ProgressType:
+    completed_lesson_ids: list[strawberry.ID]
+    completed_lessons: int
+    total_lessons: int
+    percent: int
+    next_lesson_id: strawberry.ID | None
+
+
 @strawberry.type(name="Course")
 class CourseType:
     id: strawberry.ID
@@ -133,10 +187,34 @@ class CourseType:
     likes: int
     level: str
     enrolled_count: int
+    lessons_count: int
+    duration_seconds: int
+
+    @strawberry.field
+    async def lessons(
+        self, info: Info, page: int = 1, limit: int = 20
+    ) -> list[LessonType]:
+        rows = await info.context.page_loader(Lesson.course_id, page, limit).load(
+            str(self.id)
+        )
+        return [
+            LessonType(
+                id=strawberry.ID(str(row.id)),
+                title=row.title,
+                position=row.position,
+                duration_seconds=row.duration_seconds,
+                is_preview=row.is_preview,
+            )
+            for row in rows
+        ]
 
     @strawberry.field(permission_classes=[IsAdmin])
-    async def enrollments(self, info: Info) -> list["EnrollmentType"]:
-        return await info.context.enrollments_of_course.load(str(self.id))
+    async def enrollments(
+        self, info: Info, page: int = 1, limit: int = 20
+    ) -> list["EnrollmentType"]:
+        return await info.context.page_loader(Enrollment.course_id, page, limit).load(
+            str(self.id)
+        )
 
 
 def as_course(record):
@@ -150,6 +228,8 @@ def as_course(record):
         likes=course.likes,
         level=course.level,
         enrolled_count=record.enrolled_count,
+        lessons_count=record.lesson_count,
+        duration_seconds=record.duration_seconds,
     )
 
 
@@ -164,10 +244,18 @@ class StudentType:
     name: str
     email: str | None = strawberry.field(permission_classes=[IsSelfOrAdmin])
 
+    @strawberry.field(permission_classes=[IsSelfOrAdmin])
+    async def enrollment_count(self, info: Info) -> int:
+        return await info.context.enrollment_counts.load(int(self.id))
+
     @strawberry.field
-    async def enrollments(self, info: Info) -> list["EnrollmentType"]:
+    async def enrollments(
+        self, info: Info, page: int = 1, limit: int = 20
+    ) -> list["EnrollmentType"]:
         require_student_access(info.context.user, int(self.id))
-        return await info.context.enrollments_of_student.load(int(self.id))
+        return await info.context.page_loader(Enrollment.student_id, page, limit).load(
+            int(self.id)
+        )
 
 
 @strawberry.type(name="Enrollment")
@@ -176,6 +264,11 @@ class EnrollmentType:
     enrolled_at: datetime
     course_id: strawberry.Private[str]
     student_id: strawberry.Private[int]
+
+    @strawberry.field
+    async def progress(self, info: Info) -> ProgressType:
+        require_student_access(info.context.user, self.student_id)
+        return await info.context.progress_loader.load(int(self.id))
 
     @strawberry.field
     async def course(self, info: Info) -> CourseType:
@@ -225,12 +318,17 @@ class Query:
 
     @strawberry.field
     def courses(
-        self, info: Info, is_elective: bool | None = None, limit: int = 20
+        self,
+        info: Info,
+        is_elective: bool | None = None,
+        limit: int = 20,
+        page: int = 1,
     ) -> list[CourseType]:
         records, _ = services.list_courses(
             info.context.db,
             is_elective=is_elective,
-            page_size=check_limit(limit),
+            page_size=check_limit(limit, page),
+            page=page,
         )
         return [as_course(record) for record in records]
 
@@ -244,9 +342,10 @@ class Query:
             raise
 
     @strawberry.field(permission_classes=[IsAdmin])
-    def students(self, info: Info, limit: int = 20) -> list[StudentType]:
-        stmt = select(Student).order_by(Student.id).limit(check_limit(limit))
-        return info.context.db.scalars(stmt).all()
+    def students(self, info: Info, limit: int = 20, page: int = 1) -> list[StudentType]:
+        return services.list_students(
+            info.context.db, check_limit(limit, page), page=page
+        )
 
     @strawberry.field
     def student(self, info: Info, id: strawberry.ID) -> StudentType | None:
@@ -255,9 +354,12 @@ class Query:
         return info.context.db.get(Student, student_id)
 
     @strawberry.field(permission_classes=[IsAdmin])
-    def enrollments(self, info: Info, limit: int = 20) -> list[EnrollmentType]:
-        stmt = select(Enrollment).order_by(Enrollment.id).limit(check_limit(limit))
-        return info.context.db.scalars(stmt).all()
+    def enrollments(
+        self, info: Info, limit: int = 20, page: int = 1
+    ) -> list[EnrollmentType]:
+        return services.list_enrollments(
+            info.context.db, limit=check_limit(limit, page), page=page
+        )
 
 
 @strawberry.type

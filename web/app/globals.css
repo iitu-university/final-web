@@ -45,6 +45,7 @@
 
   body {
     min-height: 100vh;
+    overflow-wrap: anywhere;
     background: var(--background);
     color: var(--foreground);
   }
@@ -84,5 +85,36 @@
     background:
       radial-gradient(ellipse at 86% 5%, #7664e27a 0%, transparent 54%),
       linear-gradient(128deg, #1c1b38 12%, #302461 72%, #44327e);
+  }
+}
+
+@layer components {
+  .progress-track {
+    display: block;
+    width: 100%;
+    height: 0.5rem;
+    border: none;
+    appearance: none;
+    border-radius: 1rem;
+    background: var(--muted);
+    overflow: hidden;
+    accent-color: var(--color-brand);
+  }
+  .progress-track::-webkit-progress-bar {
+    background: var(--muted);
+  }
+  .progress-track::-webkit-progress-value {
+    background: var(--color-brand);
+    border-radius: 1rem;
+  }
+  .progress-track::-moz-progress-bar {
+    background: var(--color-brand);
+  }
+  .text-link {
+    color: var(--accent-text);
+    font-weight: 600;
+  }
+  .text-link:hover {
+    text-decoration: underline;
   }
 }

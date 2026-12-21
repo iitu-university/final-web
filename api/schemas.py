@@ -51,6 +51,7 @@ class CourseView(CreateCourse):
 
 class CourseDetail(CourseView):
     liked_by_me: bool
+    is_favorite: bool | None = None
 
 
 class StudentFields(WireModel):
@@ -148,6 +149,7 @@ class LessonFields(WireModel):
 
 
 class CreateLesson(LessonFields):
+    is_preview: bool = False
     position: LessonPosition | None = None
 
 
@@ -169,11 +171,30 @@ class LessonDetail(LessonSummary):
 
 class AdminLesson(LessonDetail):
     has_video: bool
-    video_type: Literal["mp4", "webm", "mov"] | None
+    video_type: Literal["mp4", "webm"] | None
     video_size: int | None
 
 
 class AdminLessonSummary(LessonSummary):
     has_video: bool
-    video_type: Literal["mp4", "webm", "mov"] | None
+    video_type: Literal["mp4", "webm"] | None
     video_size: int | None
+
+
+class ProgressUpdate(WireModel):
+    completed: bool = Field(strict=True)
+
+
+class ProgressView(WireModel):
+    completed_lesson_ids: list[int]
+    completed_lessons: int
+    total_lessons: int
+    percent: int
+    next_lesson_id: int | None
+
+
+class SavedCourse(WireModel):
+    id: Slug
+    title: str
+    level: Level
+    credits: int

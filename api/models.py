@@ -1,6 +1,8 @@
 from datetime import datetime
 
 from sqlalchemy import (
+    ARRAY,
+    REAL,
     BigInteger,
     CheckConstraint,
     ForeignKey,
@@ -101,7 +103,7 @@ class Enrollment(Base):
     student_id: Mapped[int] = mapped_column(
         ForeignKey("students.id", ondelete="CASCADE"), index=True
     )
-    enrolled_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    enrolled_at: Mapped[datetime] = mapped_column(server_default=func.now(), index=True)
 
     course: Mapped[Course] = relationship(back_populates="enrollments")
     student: Mapped[Student] = relationship(back_populates="enrollments")
@@ -117,7 +119,7 @@ class Lesson(Base):
         CheckConstraint(
             "(video_key IS NULL AND video_type IS NULL AND video_size IS NULL) OR "
             "(video_key IS NOT NULL AND video_type IS NOT NULL AND video_size IS NOT NULL "
-            "AND video_type IN ('mp4', 'webm', 'mov') AND video_size > 0)",
+            "AND video_type IN ('mp4', 'webm') AND video_size > 0)",
             name="video",
         ),
     )
@@ -135,6 +137,9 @@ class Lesson(Base):
     video_type: Mapped[str | None]
     video_size: Mapped[int | None] = mapped_column(BigInteger)
 
+    archived_video_key: Mapped[str | None]
+    archived_video_size: Mapped[int | None] = mapped_column(BigInteger)
+
     @property
     def has_video(self) -> bool:
         return self.video_key is not None
@@ -150,3 +155,38 @@ class LessonProgress(Base):
         ForeignKey("lessons.id", ondelete="CASCADE"), primary_key=True, index=True
     )
     completed_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Favorite(Base):
+    __tablename__ = "favorites"
+
+    student_id: Mapped[int] = mapped_column(
+        ForeignKey("students.id", ondelete="CASCADE"), primary_key=True
+    )
+    course_id: Mapped[str] = mapped_column(
+        ForeignKey("courses.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    saved_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class CourseEmbedding(Base):
+    __tablename__ = "course_embeddings"
+    __table_args__ = (
+        CheckConstraint("char_length(content_hash) = 64", name="content_hash"),
+        CheckConstraint("cardinality(embedding) > 0", name="dimension"),
+    )
+
+    course_id: Mapped[str] = mapped_column(
+        ForeignKey("courses.id", ondelete="CASCADE"), primary_key=True
+    )
+    model: Mapped[str]
+    content_hash: Mapped[str]
+    embedding: Mapped[list[float]] = mapped_column(ARRAY(REAL))
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class DemoSeed(Base):
+    """Keep deleted or edited sample data from reappearing after a restart."""
+
+    __tablename__ = "demo_seeds"
+    name: Mapped[str] = mapped_column(primary_key=True)

@@ -1,22 +1,28 @@
-import { Button } from "@/components/ui/button";
+import { Pagination, pageNumber, pageSize } from "@/components/Pagination";
+import { LogoutForm } from "@/components/LogoutForm";
 import Link from "next/link";
 import { apiFetch, authorized } from "@/lib/api";
 import { verifySession } from "@/lib/dal";
-import { logout } from "./actions";
 
-export default async function AccountPage() {
+export default async function AccountPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
+  const page = pageNumber((await searchParams).page);
   const { user, token } = await verifySession("/account");
   const headers = authorized(token);
 
   if (user.role === "admin") {
     const [coursesResponse, enrollmentsResponse] = await Promise.all([
       apiFetch("/courses?page_size=1"),
-      apiFetch("/enrollments", { headers }),
+      apiFetch(`/enrollments?page=${page}&page_size=${pageSize}`, { headers }),
     ]);
     for (const response of [coursesResponse, enrollmentsResponse]) {
       if (!response.ok) throw new Error(`API error: ${response.status}`);
     }
     const courseCount = Number(coursesResponse.headers.get("X-Total-Count"));
+    const total = Number(enrollmentsResponse.headers.get("X-Total-Count"));
     const enrollments: {
       id: number;
       courseTitle: string;
@@ -35,9 +41,15 @@ export default async function AccountPage() {
           >
             Manage courses
           </Link>
+          <Link
+            href="/admin/analytics"
+            className="ml-5 inline-block text-sm font-semibold text-[var(--accent-text)] hover:underline"
+          >
+            View analytics
+          </Link>
           <dl className="mt-4 grid gap-3 sm:grid-cols-2">
             <Summary label="Courses" value={courseCount} />
-            <Summary label="Enrollments" value={enrollments.length} />
+            <Summary label="Enrollments" value={total} />
           </dl>
           <h3 className="mt-8 text-lg font-semibold">Student enrollments</h3>
           {!enrollments.length && (
@@ -56,12 +68,14 @@ export default async function AccountPage() {
               </li>
             ))}
           </ul>
+          <Pagination
+            path="/account"
+            label="Enrollment pages"
+            total={total}
+            page={page}
+          />
         </section>
-        <form action={logout} className="mt-8">
-          <Button type="submit" variant="outline">
-            Log out
-          </Button>
-        </form>
+        <LogoutForm />
       </AccountLayout>
     );
   }
@@ -97,11 +111,7 @@ export default async function AccountPage() {
           My courses
         </Link>
       </section>
-      <form action={logout} className="mt-8">
-        <Button type="submit" variant="outline">
-          Log out
-        </Button>
-      </form>
+      <LogoutForm />
     </AccountLayout>
   );
 }

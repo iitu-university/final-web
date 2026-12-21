@@ -11,6 +11,11 @@ services:
       - /bin/sh
       - -ec
       - |
+        if [ "$$ENV" = development ] && [ "$$LOCAL_BOOTSTRAP" = true ] && [ ! -s /run/catalog-local/jwt-key ]; then
+          od -An -N48 -tx1 /dev/urandom | tr -d ' \n' > /run/catalog-local/jwt-key.tmp
+          chmod 0444 /run/catalog-local/jwt-key.tmp
+          mv /run/catalog-local/jwt-key.tmp /run/catalog-local/jwt-key
+        fi
         if [ -z "$$POSTGRES_PASSWORD" ]; then
           if [ "$$ENV" != development ] || [ "$$LOCAL_BOOTSTRAP" != true ]; then
             echo "Set POSTGRES_PASSWORD" >&2
@@ -40,15 +45,17 @@ services:
       context: ./api
       args:
         VIDEO_DIR: ${VIDEO_DIR:-/data/videos}
-    env_file: .env
+    env_file: ${CATALOG_ENV_FILE:-.env}
     environment:
       VIDEO_DIR: ${VIDEO_DIR:-/data/videos}
       PYTHONUNBUFFERED: "1"
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:3000}
+      MAX_VIDEO_MB: ${MAX_VIDEO_MB:-50}
     volumes:
       - videos:${VIDEO_DIR:-/data/videos}
       - local_credentials:/run/catalog-local:ro
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${API_PORT:-8000}:8000"
     networks: [default, database]
     depends_on:
       db:
@@ -71,7 +78,7 @@ services:
       APP_ENV: ${ENV:-development}
       MAX_VIDEO_MB: ${MAX_VIDEO_MB:-50}
     ports:
-      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
     depends_on:
       api:
         condition: service_healthy

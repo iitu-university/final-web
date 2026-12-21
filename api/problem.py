@@ -2,6 +2,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from http import HTTPStatus
 import logging
+import sys
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -17,7 +18,15 @@ from schemas import (
 )
 from services import ServiceError
 
-logger = logging.getLogger("uvicorn.error")
+logger = logging.getLogger("catalog.security")
+logger.setLevel(logging.INFO)
+logger.propagate = False
+logger.addHandler(logging.StreamHandler(sys.stdout))
+
+# Uvicorn's websocket handshakes are logged independently of --no-access-log.
+logging.getLogger("uvicorn.error").addFilter(
+    lambda record: "ticket=" not in record.getMessage()
+)
 
 
 class Problem(Exception):
@@ -169,6 +178,8 @@ SERVICE_STATUS = {
     "course-has-enrollments": 409,
     "email-taken": 409,
     "rate-limited": 429,
+    "ai-bad-response": 502,
+    "ai-unavailable": 503,
 }
 
 

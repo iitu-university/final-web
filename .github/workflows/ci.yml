@@ -6,6 +6,8 @@ on:
 
 jobs:
   check:
+    env:
+      MAX_VIDEO_MB: "2"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,7 +19,7 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - run: pip install ruff==0.17.6 httpx==0.29.0
+      - run: pip install ruff==0.17.6 httpx==0.29.0 websockets==15.0.1
       - run: ruff check api check_all.py
       - working-directory: web
         run: |
@@ -28,6 +30,10 @@ jobs:
           cp .env.example .env
           docker compose up --build --wait
           docker compose exec -T api python start.py alembic check
+          docker compose exec -T api python -m unittest discover -s tests
+          python check_all.py
+          docker compose restart api
+          docker compose up --wait
           python check_all.py
       - if: failure()
         run: docker compose logs --tail=60

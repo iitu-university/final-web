@@ -1,20 +1,31 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { apiFetch } from "@/lib/api";
 import { levelLabels, readCatalog, type Course } from "@/lib/courses";
 
 async function readPopularCourses(): Promise<Course[]> {
-  try {
-    const response = await apiFetch("/courses?sort=popular&page_size=3", {
-      signal: AbortSignal.timeout(2500),
-    });
-    return (await readCatalog(response)).courses;
-  } catch {
-    return [];
-  }
+  const response = await apiFetch("/courses?sort=popular&page_size=3", {
+    signal: AbortSignal.timeout(4000),
+  });
+  return (await readCatalog(response)).courses;
 }
 
-export default async function HomePage() {
+export default function HomePage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="mx-auto max-w-6xl px-6 py-12" role="status">
+          Loading courses…
+        </main>
+      }
+    >
+      <HomeContent />
+    </Suspense>
+  );
+}
+
+async function HomeContent() {
   const courses = await readPopularCourses();
 
   return (
@@ -35,6 +46,11 @@ export default async function HomePage() {
           </Link>
         </div>
 
+        {courses.length === 0 && (
+          <p className="px-6 pb-6 text-sm">
+            The catalog is empty. Check back when courses have been published.
+          </p>
+        )}
         {courses.length > 0 && (
           <section
             aria-labelledby="popular-courses"

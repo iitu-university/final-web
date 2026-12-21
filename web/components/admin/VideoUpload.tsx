@@ -80,7 +80,7 @@ export function VideoUpload({
           ref={input}
           id={id}
           type="file"
-          accept=".mp4,.webm,.mov,video/mp4,video/webm,video/quicktime"
+          accept=".mp4,.webm,video/mp4,video/webm"
           required
           disabled={pending}
           aria-invalid={Boolean(error)}
@@ -88,7 +88,7 @@ export function VideoUpload({
           className="block w-full text-sm file:mr-2 file:rounded-md file:border-0 file:bg-[var(--muted)] file:px-2 file:py-1"
         />
         <p id={`${id}-hint`} className="text-xs text-[var(--muted-foreground)]">
-          MP4, WebM, or MOV · up to {limit} MiB
+          MP4 or WebM · up to {limit} MiB
         </p>
         {error && (
           <p

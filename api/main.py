@@ -9,6 +9,11 @@ from starlette.exceptions import HTTPException
 from starlette.middleware.base import RequestResponseEndpoint
 
 import auth
+import assistant
+import insights
+import realtime
+import events
+from embeddings import refresh_embedding
 import counter
 import lessons
 import problem
@@ -16,7 +21,8 @@ import services
 from auth import AdminUser, CurrentUser, SessionDep
 from config import settings
 from graphql_api import graphql_app
-from models import CourseLike, User
+from models import CourseLike, Favorite, User
+from pagination import Page, PageNumber, PageSize
 from schemas import (
     CourseDetail,
     CourseFields,
@@ -31,12 +37,14 @@ from schemas import (
     Level,
     Slug,
     Sort,
+    SavedCourse,
     StudentFields,
     StudentView,
 )
 
 app = problem.ProblemDetailsAPI(
     title="Course Catalog",
+    lifespan=events.lifespan,
     docs_url=None if settings.production else "/docs",
     redoc_url=None if settings.production else "/redoc",
     openapi_url=None if settings.production else "/openapi.json",
@@ -54,7 +62,10 @@ async def handle_unexpected_error(
     request: Request, call_next: RequestResponseEndpoint
 ) -> Response:
     try:
-        return await call_next(request)
+        response = await call_next(request)
+        if request.headers.get("authorization"):
+            response.headers["Cache-Control"] = "private, no-store"
+        return response
     except Exception as error:
         return await problem.handle_unexpected_error(request, error)
 
@@ -69,6 +80,9 @@ app.add_middleware(
 )
 counter.install(app)
 app.include_router(auth.router)
+app.include_router(realtime.router)
+app.include_router(assistant.router)
+app.include_router(insights.router)
 app.include_router(lessons.router)
 app.include_router(graphql_app, prefix="/graphql")
 
@@ -94,7 +108,11 @@ def course_view(record):
 
 def course_detail(record, liked: bool) -> CourseDetail:
     return CourseDetail.model_validate(
-        {**course_view(record).model_dump(), "liked_by_me": liked}
+        {
+            **course_view(record).model_dump(),
+            "liked_by_me": liked,
+            "is_favorite": record.is_favorite,
+        }
     )
 
 
@@ -133,8 +151,8 @@ def list_courses(
     level: Level | None = None,
     sort: Sort = "popular",
     q: Annotated[str | None, Query(max_length=200)] = None,
-    page: Annotated[int, Query(ge=1)] = 1,
-    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    page: PageNumber = 1,
+    page_size: PageSize = 20,
 ):
     records, total = services.list_courses(
         db,
@@ -145,6 +163,7 @@ def list_courses(
         page=page,
         page_size=page_size,
         viewer_id=user.id if user is not None else None,
+        student_id=user.student_id if user and user.role == "student" else None,
     )
     response.headers["X-Total-Count"] = str(total)
     response.headers["Cache-Control"] = "private, no-store"
@@ -166,6 +185,8 @@ def get_course(
     course = services.get_course(db, id)
     response.headers["Cache-Control"] = "private, no-store"
     liked = user is not None and db.get(CourseLike, (id, user.id)) is not None
+    if user and user.role == "student" and user.student_id is not None:
+        course.is_favorite = db.get(Favorite, (user.student_id, id)) is not None
     return course_detail(course, liked)
 
 
@@ -197,7 +218,10 @@ def unlike_course(id: CourseId, db: SessionDep, user: CurrentUser):
     responses=problem.documentation(401, 403, 409, 422, 503),
 )
 def create_course(data: CreateCourse, db: SessionDep, _: AdminUser):
-    return course_view(services.create_course(db, data.model_dump()))
+    result = course_view(services.create_course(db, data.model_dump()))
+    db.rollback()
+    refresh_embedding(result.id)
+    return result
 
 
 @app.put(
@@ -207,7 +231,10 @@ def create_course(data: CreateCourse, db: SessionDep, _: AdminUser):
     responses=problem.documentation(401, 403, 404, 422, 503),
 )
 def update_course(id: CourseId, data: CourseFields, db: SessionDep, _: AdminUser):
-    return course_view(services.update_course(db, id, data.model_dump()))
+    result = course_view(services.update_course(db, id, data.model_dump()))
+    db.rollback()  # Release the read transaction before calling the embedding provider.
+    refresh_embedding(id)
+    return result
 
 
 @app.delete(
@@ -266,10 +293,10 @@ def cancel_enrollment(id: ObjectId, db: SessionDep, user: CurrentUser):
     "/enrollments",
     response_model=list[EnrollmentDetail],
     summary="List all enrollments",
-    responses=problem.documentation(401, 403, 503),
+    responses=problem.documentation(401, 403, 422, 503),
 )
-def list_enrollments(db: SessionDep, _: AdminUser):
-    return services.enrollment_details(db)
+def list_enrollments(db: SessionDep, _: AdminUser, pagination: Page):
+    return db.execute(pagination.query(db, services.enrollment_details())).all()
 
 
 @app.get(
@@ -278,16 +305,56 @@ def list_enrollments(db: SessionDep, _: AdminUser):
     summary="List a student's enrollments",
     responses=problem.documentation(401, 403, 404, 422, 503),
 )
-def list_student_enrollments(id: ObjectId, db: SessionDep, user: CurrentUser):
+def list_student_enrollments(
+    id: ObjectId,
+    db: SessionDep,
+    user: CurrentUser,
+    pagination: Page,
+    course_id: Slug | None = None,
+):
     student = services.get_student(db, user, id)
-    return services.enrollment_details(db, student.id)
+    query = services.enrollment_details(student.id, course_id)
+    return db.execute(pagination.query(db, query)).all()
 
 
 @app.get(
     "/stats/courses",
     response_model=list[CourseStats],
     summary="Read enrollment counts",
-    responses=problem.documentation(503),
+    responses=problem.documentation(422, 503),
 )
-def course_stats(db: SessionDep):
-    return services.course_stats(db)
+def course_stats(db: SessionDep, pagination: Page):
+    return db.execute(pagination.query(db, services.course_stats())).all()
+
+
+@app.get(
+    "/favorites",
+    response_model=list[SavedCourse],
+    summary="List your saved courses",
+    responses=problem.documentation(401, 403, 422, 503),
+)
+def list_favorites(
+    db: SessionDep, user: CurrentUser, response: Response, pagination: Page
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    return db.execute(pagination.query(db, services.favorites(user))).all()
+
+
+@app.put(
+    "/favorites/{id}",
+    status_code=204,
+    summary="Save a course to your favorites",
+    responses=problem.documentation(401, 403, 404, 422, 503),
+)
+def save_favorite(id: CourseId, db: SessionDep, user: CurrentUser):
+    services.set_favorite(db, user, id, True)
+
+
+@app.delete(
+    "/favorites/{id}",
+    status_code=204,
+    summary="Remove a course from your favorites",
+    responses=problem.documentation(401, 403, 404, 422, 503),
+)
+def remove_favorite(id: CourseId, db: SessionDep, user: CurrentUser):
+    services.set_favorite(db, user, id, False)

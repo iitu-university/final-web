@@ -1,3 +1,12 @@
+import { Pagination, pageNumber, pageSize } from "@/components/Pagination";
+import { CourseCounters } from "@/components/CourseCounters";
+import { FavoriteButton } from "@/components/FavoriteButton";
+import { ProgressSummary } from "@/components/ProgressSummary";
+import {
+  formatDuration,
+  type LessonSummary,
+  type CourseProgress,
+} from "@/lib/lessons";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -26,7 +35,7 @@ async function ownEnrollment(
 ) {
   if (session.user.studentId === null) return undefined;
   const response = await apiFetch(
-    `/students/${session.user.studentId}/enrollments`,
+    `/students/${session.user.studentId}/enrollments?course_id=${courseId}`,
     { headers: authorized(session.token) },
   );
   if (response.status === 401) return undefined;
@@ -35,68 +44,233 @@ async function ownEnrollment(
   return enrollments.find((entry) => entry.courseId === courseId);
 }
 
-async function CourseActions({ course }: { course: CourseDetail }) {
+async function CourseLearning({
+  course,
+  page,
+  similarPage,
+}: {
+  course: CourseDetail;
+  page: number;
+  similarPage: number;
+}) {
   const { id } = course;
   const session = await getSession();
-  const entry = session ? await ownEnrollment(id, session) : undefined;
-  const login = loginPath(`/courses/${id}`);
+  const admin = session?.user.role === "admin";
+  const path = `/courses/${id}`;
+  const login = loginPath(path);
+  const [entry, listResponse, progressResponse, similarResponse] =
+    await Promise.all([
+      session ? ownEnrollment(id, session) : undefined,
+      apiFetch(`${path}/lessons?page=${page}&page_size=${pageSize}`),
+      session && !admin
+        ? apiFetch(`${path}/progress`, { headers: authorized(session.token) })
+        : undefined,
+      apiFetch(`${path}/similar?limit=3&page=${similarPage}`),
+    ]);
+  if (
+    !listResponse.ok ||
+    (progressResponse && !progressResponse.ok) ||
+    !similarResponse.ok
+  )
+    throw new Error("Could not load course details");
+  const lessons: LessonSummary[] = await listResponse.json();
+  const progress: CourseProgress | null = progressResponse
+    ? await progressResponse.json()
+    : null;
+  const similar: { courseId: string; title: string }[] =
+    await similarResponse.json();
   return (
-    <section aria-labelledby="participation-heading" className="surface p-6">
-      <h2
-        id="participation-heading"
-        className="text-xl font-semibold tracking-tight"
-      >
-        Join this course
-      </h2>
-      {entry ? (
-        <p
-          role="status"
-          className="mt-3 rounded-lg bg-[var(--accent-soft)] px-3 py-2 text-sm font-medium text-[var(--accent-text)]"
-        >
-          <span aria-hidden="true">✓ </span>You are enrolled
-        </p>
-      ) : (
-        <p className="mt-2 text-sm leading-6 text-[var(--muted-foreground)]">
-          {session?.user.role === "admin"
-            ? "Enter a student ID to enroll them."
-            : session
-              ? "Enroll to add this course to My courses."
-              : "Log in to enroll or like this course."}
-        </p>
-      )}
-      <div className="mt-4">
-        {session ? (
-          entry ? (
+    <div className="mt-5 grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_20rem]">
+      <aside className="surface min-w-0 space-y-5 p-5 md:col-start-2 md:row-start-1 sm:p-6">
+        <h2 className="text-xl font-semibold">
+          {entry
+            ? "Your progress"
+            : admin
+              ? "Course management"
+              : "Join this course"}
+        </h2>
+        {entry && progress ? (
+          <>
+            <ProgressSummary courseId={id} progress={progress} />
             <CancelEnrollment id={entry.id} courseId={id} onCoursePage />
-          ) : (
-            <EnrollForm courseId={id} isAdmin={session.user.role === "admin"} />
-          )
+          </>
         ) : (
-          <Link href={login} className={`${buttonVariants()} gap-2`}>
-            <span aria-hidden="true" className="text-lg leading-none">
-              +
-            </span>
-            Enroll
-          </Link>
+          <>
+            <p className="text-sm leading-6 text-[var(--muted-foreground)]">
+              {admin
+                ? "Enter a student ID to enroll them."
+                : session
+                  ? "Enroll to watch all lessons and track your progress."
+                  : "Log in to preview lessons or enroll in this course."}
+            </p>
+            {session ? (
+              <EnrollForm courseId={id} isAdmin={admin} />
+            ) : (
+              <Link href={login} className={buttonVariants()}>
+                Enroll
+              </Link>
+            )}
+          </>
         )}
-      </div>
-      <div className="mt-5 flex flex-wrap items-start justify-between gap-3 border-t pt-5">
-        <p
-          className="self-center text-sm text-[var(--muted-foreground)]"
-          aria-live="polite"
+        <div className="space-y-4 border-t pt-5">
+          <CourseCounters
+            key={id}
+            id={id}
+            signedIn={Boolean(session)}
+            initial={{
+              likes: course.likes,
+              enrolledCount: course.enrolledCount,
+            }}
+          />
+          <div className="flex flex-wrap gap-2">
+            {session ? (
+              <LikeButton courseId={id} liked={course.likedByMe} />
+            ) : (
+              <GuestLikeButton href={login} />
+            )}
+            {course.isFavorite !== null && (
+              <FavoriteButton
+                courseId={id}
+                saved={course.isFavorite}
+                from={path}
+              />
+            )}
+          </div>
+        </div>
+      </aside>
+      <div className="min-w-0 space-y-5 md:col-start-1 md:row-start-1">
+        <section
+          className="surface px-5 py-6 sm:px-8"
+          aria-labelledby="lessons-heading"
         >
-          <strong className="font-semibold text-[var(--foreground)]">
-            {course.likes}
-          </strong>{" "}
-          {course.likes === 1 ? "like" : "likes"}
-        </p>
-        {session ? (
-          <LikeButton courseId={id} liked={course.likedByMe} />
-        ) : (
-          <GuestLikeButton href={login} />
-        )}
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2
+              className="text-2xl font-semibold tracking-tight"
+              id="lessons-heading"
+            >
+              Lessons
+            </h2>
+            <span className="text-sm tabular-nums text-[var(--muted-foreground)]">
+              {listResponse.headers.get("X-Total-Count")} total ·{" "}
+              {formatDuration(course.durationSeconds)}
+            </span>
+          </div>
+          {lessons.length === 0 && (
+            <p className="text-sm text-[var(--muted-foreground)]">
+              No published lessons yet. Check back later.
+            </p>
+          )}
+          <ol className="divide-y">
+            {lessons.map((lesson, index) => {
+              const done = progress?.completedLessonIds.includes(lesson.id);
+              const locked =
+                !session || (!admin && !entry && !lesson.isPreview);
+              const href = `${path}/lessons/${lesson.id}`;
+              return (
+                <li key={lesson.id}>
+                  <Link
+                    href={session ? href : loginPath(href)}
+                    className="group flex items-center gap-3 rounded-lg py-4 text-sm"
+                  >
+                    <span
+                      className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] font-semibold text-[var(--accent-text)]"
+                      aria-hidden
+                    >
+                      {done
+                        ? "✓"
+                        : String((page - 1) * pageSize + index + 1).padStart(
+                            2,
+                            "0",
+                          )}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-semibold group-hover:text-[var(--accent-text)]">
+                        {lesson.title}
+                      </span>
+                      {done ? (
+                        <span className="text-xs text-[var(--accent-text)]">
+                          Completed
+                        </span>
+                      ) : (
+                        lesson.isPreview && (
+                          <span className="text-xs text-[var(--accent-text)]">
+                            Preview
+                          </span>
+                        )
+                      )}
+                    </span>
+                    {locked && (
+                      <svg
+                        role="img"
+                        aria-label="Locked"
+                        className="size-4 shrink-0"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={1.8}
+                      >
+                        <rect x="5" y="10" width="14" height="11" rx="2" />
+                        <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+                      </svg>
+                    )}
+                    <span className="shrink-0 tabular-nums text-[var(--muted-foreground)]">
+                      {formatDuration(lesson.durationSeconds)}
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ol>
+          <Pagination
+            label="Lesson pages"
+            path={path}
+            page={page}
+            total={Number(listResponse.headers.get("X-Total-Count"))}
+            keep={
+              similarPage > 1 ? { similar: String(similarPage) } : undefined
+            }
+            anchor="#lessons-heading"
+          />
+        </section>
+        <CourseDescription description={course.description} />
+        <section className="surface p-6 sm:p-8">
+          <h2 id="similar" className="mb-3 text-xl font-semibold">
+            Similar courses
+          </h2>
+          {similar.length ? (
+            <ul className="divide-y">
+              {similar.map((item) => (
+                <li key={item.courseId}>
+                  <Link
+                    href={`/courses/${item.courseId}`}
+                    className="text-link flex justify-between gap-3 py-3"
+                  >
+                    {item.title} <span aria-hidden>↗</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm">
+              No similar courses yet.{" "}
+              <Link className="text-link" href="/courses">
+                Browse the catalog
+              </Link>
+            </p>
+          )}
+          <Pagination
+            label="Similar course pages"
+            path={path}
+            page={similarPage}
+            size={3}
+            param="similar"
+            total={Number(similarResponse.headers.get("X-Total-Count"))}
+            keep={page > 1 ? { page: String(page) } : undefined}
+            anchor="#similar"
+          />
+        </section>
       </div>
-    </section>
+    </div>
   );
 }
 
@@ -153,10 +327,13 @@ function CourseDescription({ description }: { description: string }) {
 
 export default async function CoursePage({
   params,
+  searchParams,
 }: {
+  searchParams: Promise<{ page?: string; similar?: string }>;
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  const query = await searchParams;
   const course = await readCourse(id);
   return (
     <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
@@ -177,7 +354,7 @@ export default async function CoursePage({
           {[
             ["Level", levelLabels[course.level]],
             ["Credits", course.credits],
-            ["Students enrolled", course.enrolledCount],
+            ["Lessons", course.lessonCount],
           ].map(([label, value]) => (
             <div key={label}>
               <dt className="text-sm text-violet-200">{label}</dt>
@@ -186,18 +363,19 @@ export default async function CoursePage({
           ))}
         </dl>
       </header>
-      <div className="mt-5 grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_19rem]">
-        <CourseDescription description={course.description} />
-        <Suspense
-          fallback={
-            <p className="surface p-6 text-sm" role="status">
-              Loading enrollment…
-            </p>
-          }
-        >
-          <CourseActions course={course} />
-        </Suspense>
-      </div>
+      <Suspense
+        fallback={
+          <p role="status" className="surface mt-5 p-6">
+            Loading lessons…
+          </p>
+        }
+      >
+        <CourseLearning
+          course={course}
+          page={pageNumber(query.page)}
+          similarPage={pageNumber(query.similar)}
+        />
+      </Suspense>
     </main>
   );
 }
