@@ -19,7 +19,10 @@ export type Course = {
   durationSeconds: number;
 };
 
-export type CourseDetail = Course & { likedByMe: boolean };
+export type CourseDetail = Course & {
+  likedByMe: boolean;
+  isFavorite: boolean | null;
+};
 export type CourseLike = Pick<CourseDetail, "likedByMe" | "likes">;
 export type CatalogPage = { courses: CourseDetail[]; total: number };
 export const catalogPageSize = 6;

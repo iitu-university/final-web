@@ -25,19 +25,27 @@ export function proxy(request: NextRequest) {
   ].join("; ");
 
   const { pathname, search } = request.nextUrl;
-  const protectedPath = ["/account", "/my-courses", "/assistant", "/admin"].some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
-  );
+  const protectedPath =
+    /^\/courses\/[^/]+\/lessons\//.test(pathname) ||
+    ["/favorites", "/account", "/my-courses", "/assistant", "/admin"].some(
+      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+    );
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("Content-Security-Policy", csp);
-  const response = protectedPath && !request.cookies.has(SESSION_COOKIE)
-    ? NextResponse.redirect(new URL(loginPath(pathname + search, true), request.url))
-    : NextResponse.next({ request: { headers: requestHeaders } });
+  const response =
+    protectedPath && !request.cookies.has(SESSION_COOKIE)
+      ? NextResponse.redirect(
+          new URL(loginPath(pathname + search, true), request.url),
+        )
+      : NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("Content-Security-Policy", csp);
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-  if (production) response.headers.set("Strict-Transport-Security", "max-age=31536000");
+  if (production)
+    response.headers.set("Strict-Transport-Security", "max-age=31536000");
   return response;
 }
 
-export const config = { matcher: ["/((?!api/|_next/static|_next/image|favicon.ico).*)"] };
+export const config = {
+  matcher: ["/((?!api/|_next/static|_next/image|favicon.ico).*)"],
+};

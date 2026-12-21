@@ -1,3 +1,4 @@
+import { Pagination, pageNumber } from "@/components/Pagination";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AccessDenied } from "@/components/admin/AccessDenied";
@@ -17,9 +18,7 @@ export default async function AdminCoursesPage({
   searchParams: Promise<{ edit?: string; page?: string; saved?: string }>;
 }) {
   const { edit, page, saved } = await searchParams;
-  const currentPage = /^\d{1,8}$/.test(page ?? "")
-    ? Math.max(1, Number(page))
-    : 1;
+  const currentPage = pageNumber(page);
   const back = currentPage === 1 ? path : `${path}?page=${currentPage}`;
   const session = await getAdminSession(back);
   if (!session) return <AccessDenied />;
@@ -185,30 +184,13 @@ export default async function AdminCoursesPage({
               </table>
             </div>
           )}
-          {(currentPage > 1 || currentPage * pageSize < catalog.total) && (
-            <nav
-              aria-label="Course management pages"
-              className="mt-4 flex flex-wrap gap-4 text-sm font-semibold"
-            >
-              {currentPage > 1 && (
-                <Link
-                  className="underline"
-                  href={`${path}?page=${currentPage - 1}`}
-                >
-                  Previous
-                </Link>
-              )}
-              <span>Page {currentPage}</span>
-              {currentPage * pageSize < catalog.total && (
-                <Link
-                  className="underline"
-                  href={`${path}?page=${currentPage + 1}`}
-                >
-                  Next
-                </Link>
-              )}
-            </nav>
-          )}
+          <Pagination
+            path={path}
+            label="Course management pages"
+            page={currentPage}
+            size={pageSize}
+            total={catalog.total}
+          />
         </section>
       </div>
     </main>

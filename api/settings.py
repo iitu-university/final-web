@@ -1,8 +1,11 @@
 import os
 from functools import lru_cache
+from typing import Literal
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field, ValidationError, field_validator
+
+from start import configure_local_environment
 
 
 class Settings(BaseModel):
@@ -16,6 +19,24 @@ class Settings(BaseModel):
     admin_password: str = Field(default="", repr=False)
     video_dir: str = Field(default="/data/videos", min_length=1)
     max_video_mb: int = Field(default=50, ge=1)
+    ai_mode: Literal["mock", "live"] = "mock"
+    gemini_api_key: str = Field(default="", repr=False)
+    gemini_model: str = "gemini-3.1-flash-lite"
+    gemini_embedding_model: str = "gemini-embedding-2"
+    embedding_dimensions: int = Field(default=768, ge=1, le=3072)
+    search_min_score: float = Field(default=0.15, ge=0, le=1)
+
+    @property
+    def chat_model(self) -> str:
+        if self.ai_mode == "mock":
+            return "catalog-mock-v1"
+        return self.gemini_model
+
+    @property
+    def embedding_model(self) -> str:
+        if self.ai_mode == "mock":
+            return "hashed-bow-v1"
+        return self.gemini_embedding_model
 
     @field_validator("frontend_origin")
     @classmethod
@@ -45,6 +66,7 @@ class Settings(BaseModel):
 
 @lru_cache
 def get_settings():
+    configure_local_environment()
     try:
         return Settings.model_validate(
             {
@@ -55,6 +77,6 @@ def get_settings():
         )
     except ValidationError as error:
         fields = ", ".join(
-            item["loc"][0].upper() for item in error.errors(include_input=False)
+            str(item["loc"][0]).upper() for item in error.errors(include_input=False)
         )
         raise SystemExit(f"Check required environment settings: {fields}") from None

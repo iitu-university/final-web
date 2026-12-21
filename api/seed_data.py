@@ -1,8 +1,13 @@
+from pathlib import Path
+from shutil import copyfile
+from uuid import uuid4
+
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
 from db import SessionLocal
-from models import Course, Enrollment, Student, User
+from models import Course, DemoSeed, Enrollment, Lesson, LessonProgress, Student, User
+from video_storage import video_path, remove_video
 from schemas import Registration
 from services import password_hash
 from settings import get_settings
@@ -185,27 +190,120 @@ def ensure_user(db, email, password, role, student_id=None):
     db.execute(statement)
 
 
-def seed_development(db):
-    course_fields = ("id", "title", "description", "credits", "level", "is_elective")
-    if db.scalar(select(Course.id).limit(1)) is not None:
-        return
-    if (
-        db.scalar(select(Student.id).limit(1)) is not None
-        or db.scalar(select(User.id).limit(1)) is not None
-    ):
-        return
-    db.execute(
-        insert(Course).values([dict(zip(course_fields, row)) for row in COURSES])
+DEMO_LESSONS = {
+    "advanced-web-technology": [
+        (
+            "Tracing a page request",
+            "Follow a course request from a server component through FastAPI to PostgreSQL.",
+        ),
+        (
+            "Querying the catalog",
+            "Select course fields with GraphQL and compare the response with the REST catalog.",
+        ),
+        (
+            "Updating live counters",
+            "Follow an enrollment event from a committed transaction to two browser tabs.",
+        ),
+    ],
+    "full-stack-development": [
+        (
+            "Designing a data model",
+            "Model courses and students using a join table with a unique key.",
+        ),
+        (
+            "Building the enrollment form",
+            "Validate the form, post a request, and handle duplicate enrollment.",
+        ),
+        (
+            "Deploying three services",
+            "Connect the web, API, and database containers with health checks.",
+        ),
+    ],
+    "advanced-database-theory": [
+        (
+            "Reading a query plan",
+            "Use EXPLAIN to locate a sequential scan and estimate its cost.",
+        ),
+        (
+            "Choosing indexes",
+            "Compare composite indexes for filtering courses and sorting results.",
+        ),
+        (
+            "Concurrent transactions",
+            "Observe how row locks protect a record during concurrent edits.",
+        ),
+    ],
+}
+
+
+def seed_development(db, created_files: list[str]):
+    marker = (
+        insert(DemoSeed)
+        .values(name="video-catalog-v1")
+        .on_conflict_do_nothing()
+        .returning(DemoSeed.name)
     )
+    if db.scalar(marker) is None:
+        return
+    fields = ("id", "title", "description", "credits", "level", "is_elective")
+    db.execute(
+        insert(Course)
+        .values([dict(zip(fields, row)) for row in COURSES])
+        .on_conflict_do_nothing()
+    )
+    sample = Path(__file__).parent / "seed" / "sample.mp4"
+    first_lesson = None
+    for course_id, lessons in DEMO_LESSONS.items():
+        existing = set(
+            db.scalars(select(Lesson.title).where(Lesson.course_id == course_id))
+        )
+        last = (
+            db.scalar(
+                select(Lesson.position)
+                .where(Lesson.course_id == course_id)
+                .order_by(Lesson.position.desc())
+                .limit(1)
+            )
+            or 0
+        )
+        for number, (title, description) in enumerate(lessons, 1):
+            if title in existing:
+                continue
+            key = f"{uuid4().hex}.mp4"
+            created_files.append(key)
+            copyfile(sample, video_path(key))
+            lesson = Lesson(
+                course_id=course_id,
+                position=last + number,
+                title=title,
+                description=description,
+                duration_seconds=8,
+                is_preview=number == 1,
+                video_key=key,
+                video_type="mp4",
+                video_size=sample.stat().st_size,
+            )
+            db.add(lesson)
+            if number == 1 and course_id == DEMO_ENROLLMENTS["artem"]:
+                first_lesson = lesson
+    db.flush()
     for index, (address, name) in enumerate(STUDENTS):
         email = f"{address}@example.test"
-        student = Student(email=email, name=name)
-        db.add(student)
-        db.flush()
+        student = db.scalar(select(Student).where(Student.email == email))
+        if student is None:
+            student = Student(email=email, name=name)
+            db.add(student)
+            db.flush()
         if index < 4:
             ensure_user(db, email, demo_password(email), "student", student.id)
         if course_id := DEMO_ENROLLMENTS.get(address):
-            db.add(Enrollment(student_id=student.id, course_id=course_id))
+            db.execute(
+                insert(Enrollment)
+                .values(student_id=student.id, course_id=course_id)
+                .on_conflict_do_nothing()
+            )
+        if address == "artem" and first_lesson is not None:
+            db.add(LessonProgress(student_id=student.id, lesson_id=first_lesson.id))
     email = "admin@example.test"
     ensure_user(db, email, demo_password(email), "admin")
 
@@ -238,8 +336,14 @@ def seed_production(db):
 
 
 if __name__ == "__main__":
-    with SessionLocal.begin() as db:
-        if get_settings().production:
-            seed_production(db)
-        else:
-            seed_development(db)
+    created_files: list[str] = []
+    try:
+        with SessionLocal.begin() as db:
+            if get_settings().production:
+                seed_production(db)
+            else:
+                seed_development(db, created_files)
+    except BaseException:
+        for key in created_files:
+            remove_video(key)
+        raise

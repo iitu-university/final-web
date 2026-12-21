@@ -48,11 +48,7 @@ export async function PUT(request: NextRequest, { params }: Context) {
   if (session.user.role !== "admin")
     return problem(403, "forbidden", "Insufficient permissions.");
   if (!request.body)
-    return problem(
-      415,
-      "unsupported-video-type",
-      "Upload an MP4, WebM, or MOV video.",
-    );
+    return problem(415, "unsupported-video-type", "Choose a non-empty video.");
   const limit = maxVideoMb();
   const length = request.headers.get("content-length");
   if (length && Number(length) > limit * 1024 * 1024) {

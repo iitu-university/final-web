@@ -15,11 +15,10 @@ export default async function CoursesPage() {
       <div className="surface mb-6 px-6 py-8 sm:px-8">
         <p className="eyebrow mb-3">Course catalog</p>
         <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
-          Choose a course that moves you forward.
+          Browse courses
         </h1>
         <p className="mt-3 text-[var(--muted-foreground)]">
-          Explore practical courses for every stage of your web development
-          journey.
+          Filter by level and course type, or sort by title or popularity.
         </p>
       </div>
       <Catalog initial={initial} signedIn={Boolean(session)} />

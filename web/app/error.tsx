@@ -12,7 +12,7 @@ export default function AppError({ retry }: { retry: () => void }) {
         The service is temporarily unavailable. Please try again.
       </p>
       <Button className="mt-6" variant="outline" onClick={retry}>
-        Try again
+        Retry
       </Button>
     </main>
   );

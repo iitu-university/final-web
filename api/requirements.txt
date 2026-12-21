@@ -8,3 +8,6 @@ PyJWT==2.15.1
 SQLAlchemy==2.0.50
 strawberry-graphql==0.343.3
 uvicorn==0.55.0
+google-genai==3.12.0
+httpx2==2.18.1
+websockets==15.0.1

@@ -5,6 +5,7 @@ import { CourseCard } from "@/components/CourseCard";
 import { Button } from "@/components/ui/button";
 import {
   catalogPageSize,
+  readCatalog,
   levelLabels,
   type CatalogPage,
   type CourseLike,
@@ -42,9 +43,16 @@ export function Catalog({
     if (nextFilters.level) query.set("level", nextFilters.level);
     if (nextFilters.elective) query.set("is_elective", nextFilters.elective);
     try {
-      const response = await fetch(`/api/catalog?${query}`);
+      const response = signedIn
+        ? await fetch(`/api/catalog?${query}`)
+        : await fetch(`${process.env.NEXT_PUBLIC_API_URL}/courses?${query}`, {
+            credentials: "omit",
+            cache: "no-store",
+          });
       if (!response.ok) throw new Error("Could not load courses");
-      const catalog: CatalogPage = await response.json();
+      const catalog: CatalogPage = signedIn
+        ? await response.json()
+        : await readCatalog(response);
       if (requestId.current === current) {
         setData({
           ...catalog,

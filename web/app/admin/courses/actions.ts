@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { pageSize } from "@/components/Pagination";
 import { getAdminSession } from "@/lib/admin";
 import { apiFetch, authorized, readProblem } from "@/lib/api";
 import { loginPath } from "@/lib/redirect";
@@ -20,7 +21,7 @@ async function mutate(
   endpoint: string,
   method: string,
   body?: object,
-): Promise<AdminState> {
+): Promise<Response | NonNullable<AdminState>> {
   const session = await getAdminSession(path);
   if (!session) return { error: "Insufficient permissions." };
   let response: Response;
@@ -41,11 +42,18 @@ async function mutate(
     const error = await readProblem(response);
     return {
       error: error.detail ?? "The request could not be completed.",
-      fields: Object.fromEntries(
-        (error.errors ?? []).map(({ field, message }) => [field, message]),
-      ),
+      fields:
+        response.status === 409 && endpoint === "/courses" && error.detail
+          ? { id: error.detail }
+          : Object.fromEntries(
+              (error.errors ?? []).map(({ field, message }) => [
+                field,
+                message,
+              ]),
+            ),
     };
   }
+  return response;
 }
 
 function refreshCatalog(id: string) {
@@ -74,7 +82,7 @@ export async function saveCourse(
       isElective: form.has("isElective"),
     },
   );
-  if (result) return result;
+  if (!(result instanceof Response)) return result;
   refreshCatalog(courseId);
   redirect(`${coursesPath}?saved=1`);
 }
@@ -85,7 +93,7 @@ export async function deleteCourse(id: string): Promise<AdminState> {
     `/courses/${encodeURIComponent(id)}`,
     "DELETE",
   );
-  if (result) return result;
+  if (!(result instanceof Response)) return result;
   refreshCatalog(id);
 }
 
@@ -96,8 +104,8 @@ export async function saveLesson(
   form: FormData,
 ): Promise<AdminState> {
   const path = lessonsPath(courseId);
-  if (!(await getAdminSession(path)))
-    return { error: "Insufficient permissions." };
+  const session = await getAdminSession(path);
+  if (!session) return { error: "Insufficient permissions." };
   const minutes = Number(form.get("minutes"));
   const seconds = Number(form.get("seconds"));
   const duration = minutes * 60 + seconds;
@@ -128,10 +136,17 @@ export async function saveLesson(
       ...(id !== null || position ? { position: Number(position) } : {}),
     },
   );
-  if (result) return result;
+  if (!(result instanceof Response)) return result;
   refreshCatalog(courseId);
   revalidatePath(path);
-  redirect(`${path}?saved=1`);
+  const { id: savedId } = await result.json();
+  const outline = await apiFetch(
+    `/courses/${encodeURIComponent(courseId)}/lessons?around_id=${savedId}&page_size=1`,
+    { headers: authorized(session.token) },
+  );
+  const page =
+    Math.floor(Number(outline.headers.get("X-Page-Offset")) / pageSize) + 1;
+  redirect(`${path}?saved=1&page=${page}#lessons-list`);
 }
 
 export async function deleteLesson(
@@ -140,7 +155,7 @@ export async function deleteLesson(
 ): Promise<AdminState> {
   const path = lessonsPath(courseId);
   const result = await mutate(path, `/lessons/${id}`, "DELETE");
-  if (result) return result;
+  if (!(result instanceof Response)) return result;
   refreshCatalog(courseId);
   revalidatePath(path);
 }

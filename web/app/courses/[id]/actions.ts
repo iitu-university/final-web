@@ -64,7 +64,7 @@ export async function enroll(
     return {
       error: (await readProblem(response)).detail ?? "Could not enroll.",
     };
-  revalidatePath(path);
+  revalidatePath(path, "layout");
   revalidatePath("/my-courses");
   return {};
 }
@@ -95,4 +95,65 @@ export async function cancel(
   revalidatePath(path);
   revalidatePath("/my-courses");
   return {};
+}
+
+export async function saveFavorite(
+  courseId: string,
+  saved: boolean,
+  from: string,
+): Promise<ActionState> {
+  const path = `/courses/${encodeURIComponent(courseId)}`;
+  const target = from === "/favorites" || from === "/courses" ? from : path;
+  const { user, token } = await verifySession(target);
+  if (user.role !== "student")
+    return { error: "A student account is required." };
+  let response: Response;
+  try {
+    response = await apiFetch(`/favorites/${encodeURIComponent(courseId)}`, {
+      method: saved ? "PUT" : "DELETE",
+      headers: authorized(token),
+    });
+  } catch {
+    return { error: "Could not save your change. Please try again." };
+  }
+  if (response.status === 401) redirect(loginPath(target, true));
+  if (!response.ok)
+    return {
+      error:
+        (await readProblem(response)).detail ??
+        "Could not update your favorites.",
+    };
+  revalidatePath("/favorites");
+  revalidatePath(path);
+  revalidatePath("/courses");
+}
+
+export async function markCompleted(
+  courseId: string,
+  lessonId: number,
+  completed: boolean,
+): Promise<ActionState> {
+  const path = `/courses/${encodeURIComponent(courseId)}`;
+  const lessonPath = `${path}/lessons/${lessonId}`;
+  const { user, token } = await verifySession(lessonPath);
+  if (user.role !== "student")
+    return { error: "Only enrolled students can update progress." };
+  let response: Response;
+  try {
+    response = await apiFetch(`/lessons/${lessonId}/progress`, {
+      method: "PUT",
+      headers: { ...authorized(token), "Content-Type": "application/json" },
+      body: JSON.stringify({ completed }),
+    });
+  } catch {
+    return { error: "Could not save progress. Please try again." };
+  }
+  if (response.status === 401) redirect(loginPath(lessonPath, true));
+  if (!response.ok)
+    return {
+      error: (await readProblem(response)).detail ?? "Could not save progress.",
+    };
+  revalidatePath(lessonPath);
+  revalidatePath(path);
+  revalidatePath("/my-courses");
 }

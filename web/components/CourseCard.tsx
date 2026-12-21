@@ -1,3 +1,4 @@
+import { FavoriteButton } from "@/components/FavoriteButton";
 import Link from "next/link";
 import { GuestLikeButton, LikeButton } from "@/components/LikeButton";
 import { Badge } from "@/components/ui/badge";
@@ -30,9 +31,19 @@ export function CourseCard({
   return (
     <Card className="relative flex h-full flex-col transition-[border-color,box-shadow] hover:border-brand hover:shadow-md focus-within:border-brand">
       <CardHeader>
-        <div className="mb-2 flex flex-wrap items-center gap-2">
+        <div className="mb-2 flex flex-wrap items-center gap-2 min-h-10">
           <Badge variant="secondary">{levelLabels[level]}</Badge>
           {isElective && <Badge variant="outline">Elective</Badge>}
+          {course.isFavorite !== null && (
+            <div className="ml-auto">
+              <FavoriteButton
+                compact
+                saved={course.isFavorite}
+                courseId={id}
+                from="/courses"
+              />
+            </div>
+          )}
         </div>
         <CardTitle className="leading-snug">
           <Link

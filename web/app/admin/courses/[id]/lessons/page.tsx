@@ -1,3 +1,4 @@
+import { Pagination, pageNumber, pageSize } from "@/components/Pagination";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AccessDenied } from "@/components/admin/AccessDenied";
@@ -19,10 +20,11 @@ export default async function AdminLessonsPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ edit?: string; saved?: string }>;
+  searchParams: Promise<{ edit?: string; saved?: string; page?: string }>;
 }) {
   const { id } = await params;
-  const { edit, saved } = await searchParams;
+  const { edit, saved, page: rawPage } = await searchParams;
+  const page = pageNumber(rawPage);
   const path = `/admin/courses/${encodeURIComponent(id)}/lessons`;
   const session = await getAdminSession(path);
   if (!session) return <AccessDenied />;
@@ -30,13 +32,16 @@ export default async function AdminLessonsPage({
   const headers = authorized(session.token);
   const [courseResponse, listResponse] = await Promise.all([
     apiFetch(`/courses/${id}`, { headers }),
-    apiFetch(`/courses/${id}/lessons`, { headers }),
+    apiFetch(`/courses/${id}/lessons?page=${page}&page_size=${pageSize}`, {
+      headers,
+    }),
   ]);
   if (courseResponse.status === 404 || listResponse.status === 404) notFound();
   if (!courseResponse.ok || !listResponse.ok)
     throw new Error("Could not load the lessons");
   const course: CourseDetail = await courseResponse.json();
   const lessons: AdminLessonSummary[] = await listResponse.json();
+  const total = Number(listResponse.headers.get("X-Total-Count"));
   let lesson: AdminLesson | undefined;
   if (edit) {
     const selected = lessons.find((item) => String(item.id) === edit);
@@ -70,7 +75,7 @@ export default async function AdminLessonsPage({
           key={lesson?.id ?? "draft"}
           title={lesson ? "Save lesson" : "Create lesson"}
           save={saveLesson.bind(null, id, lesson?.id ?? null)}
-          exitHref={lesson ? path : undefined}
+          exitHref={lesson ? `${path}?page=${page}` : undefined}
           lesson
           initial={{
             title: lesson?.title ?? "",
@@ -130,10 +135,10 @@ export default async function AdminLessonsPage({
           className="surface min-w-0 p-5 sm:p-6"
         >
           <h2 id="lessons-list" className="text-xl font-semibold">
-            Lessons ({lessons.length})
+            Lessons ({total})
           </h2>
           <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-            Save the lesson first, then upload an MP4, WebM, or MOV video up to{" "}
+            Save the lesson first, then upload an MP4 or WebM video up to{" "}
             {limit} MiB.
           </p>
           {lessons.length === 0 ? (
@@ -204,7 +209,7 @@ export default async function AdminLessonsPage({
                         <div className="flex flex-wrap items-center gap-3">
                           <Link
                             className="font-semibold underline"
-                            href={`${path}?edit=${item.id}#editor`}
+                            href={`${path}?page=${page}&edit=${item.id}#editor`}
                           >
                             Edit
                           </Link>
@@ -221,6 +226,13 @@ export default async function AdminLessonsPage({
               </table>
             </div>
           )}
+          <Pagination
+            path={path}
+            page={page}
+            total={total}
+            label="Lesson management pages"
+            anchor="#lessons-list"
+          />
         </section>
       </div>
     </main>
