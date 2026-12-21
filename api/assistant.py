@@ -1,5 +1,3 @@
-"""AI-01–07. Authenticated catalog search, recommendations and grounded answers."""
-
 import json
 import logging
 import re
@@ -37,14 +35,13 @@ from problem import Problem, documentation
 from schemas import Slug, WireModel
 from services import ServiceError, assistant_limit
 
-router = APIRouter(tags=["catalog assistant"])
+router = APIRouter(tags=["Catalog Assistant"])
 logger = logging.getLogger("uvicorn.error")
 PROMPT = (Path(__file__).parent / "prompts" / "advisor.md").read_text()
 NO_MATCH = "There are no suitable courses in the catalog"
 
 
 def phrases(text: str) -> set[tuple[str, ...]]:
-    """Compare six consecutive words, ignoring punctuation and spacing."""
     words = re.findall(r"\w+", text.casefold())
     return {tuple(words[i : i + 6]) for i in range(len(words) - 5)}
 
@@ -53,7 +50,6 @@ PRIVATE_PHRASES = phrases(PROMPT) - phrases(NO_MATCH)
 
 
 def reject_prompt_echo(text: str) -> str:
-    # A schema-valid free text field can still quote the system instruction.
     if not PRIVATE_PHRASES.isdisjoint(phrases(text)):
         raise ValueError("system instruction in output")
     return text
@@ -87,7 +83,6 @@ class Suggestions(WireModel):
 
     @classmethod
     def for_catalog(cls, rows, retry: bool) -> dict:
-        """Constrain generation to eligible IDs. Validate again on receipt."""
         schema = cls.model_json_schema()
         item = schema["$defs"]["Recommendation"]
         item["properties"]["courseId"] = {
@@ -136,7 +131,6 @@ def identify(user: CurrentUser, response: Response):
 def generate[T: BaseModel](
     task: str, text: str, rows, schema: type[T], validate: Callable[[T], bool]
 ) -> T:
-    """One retry only for malformed output. Never log text or SDK errors."""
     for attempt in range(2):
         started = monotonic()
         used = 0

@@ -1,5 +1,3 @@
-"""In-process fan-out. All client registry access happens on the ASGI loop."""
-
 import asyncio
 from contextlib import asynccontextmanager
 from typing import Any
@@ -23,7 +21,6 @@ async def lifespan(app: FastAPI):
 
 
 def publish(event: str, course_id: str, **counts: int) -> None:
-    """Called after commit from either a REST worker or a GraphQL resolver."""
     message = {"type": event, "courseId": course_id, **counts}
 
     def broadcast():

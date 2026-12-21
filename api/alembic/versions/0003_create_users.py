@@ -1,5 +1,3 @@
-"""Create users linked to student profiles."""
-
 import sqlalchemy as sa
 from alembic import op
 

@@ -1,5 +1,3 @@
-"""AI-05, FX-02, FR-08: index, favorites, analytics and demo seed marker."""
-
 import sqlalchemy as sa
 from alembic import op
 

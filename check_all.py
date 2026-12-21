@@ -1,5 +1,3 @@
-"""Acceptance checks for the complete Course Catalog against a development stack."""
-
 import json
 import os
 from contextlib import ExitStack
@@ -22,7 +20,7 @@ PUBLIC = {
     ("POST", "/auth/register"),
     ("POST", "/auth/login"),
     ("GET", "/graphql"),
-    ("POST", "/graphql"),  # Transport is open; resolvers enforce permissions.
+    ("POST", "/graphql"),
 }
 
 
@@ -259,7 +257,6 @@ def check_learning(checks, api, gql, student, other, admin, entry, lesson_path):
         return cost
 
     single = measure(1)
-    # Use only temporary courses. Never enroll a test student in demo data.
     with ExitStack() as cleanup:
         for i in range(4):
             temp = f"{course_id}-{i}"

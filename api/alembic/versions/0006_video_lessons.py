@@ -1,5 +1,3 @@
-"""Add lesson metadata and completion records."""
-
 from alembic import op
 import sqlalchemy as sa
 

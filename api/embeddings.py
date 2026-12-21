@@ -1,5 +1,3 @@
-"""Public course representations, deterministic offline vectors and live SDK calls."""
-
 import hashlib
 import logging
 import math
@@ -19,7 +17,6 @@ logger = logging.getLogger("uvicorn.error")
 STOP = set(
     "a an the to and in or of on is with from as your what i can do for by you how are at this my which course courses want learn about where does use using".split()
 )
-# A small, explicit vocabulary for reproducible offline demos. Live uses the embedding model.
 ALIASES = {
     "containers": "docker",
     "container": "docker",
@@ -111,7 +108,6 @@ def current(row, index) -> bool:
 
 
 def index_course(course_id: str) -> bool:
-    # No transaction or row lock is held while waiting for the provider.
     with SessionLocal() as db:
         row = db.execute(public_courses().where(Course.id == course_id)).one_or_none()
         if row is None or current(row, db.get(CourseEmbedding, course_id)):
@@ -145,7 +141,6 @@ def refresh_embedding(course_id: str) -> None:
     try:
         index_course(course_id)
     except Exception as error:
-        # The course commit is independent; reindex.py can repair this later.
         logger.warning("course indexing deferred kind=%s", type(error).__name__)
 
 
@@ -163,7 +158,6 @@ def ranked_courses(db, vector, *, query=None, exclude=None):
         index = row.CourseEmbedding
         if row.id == exclude or not current(row, index):
             continue
-        # Refuse matches due solely to hash collisions in a small mock vector.
         if words is not None and words.isdisjoint(tokens(document(row))):
             continue
         score = cosine(vector, index.embedding)

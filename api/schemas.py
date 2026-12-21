@@ -64,7 +64,6 @@ class StudentFields(WireModel):
     @classmethod
     def normalize_valid_email(cls, value: str):
         try:
-            # .test is reserved for example, QA and local demo addresses.
             return validate_email(
                 value, check_deliverability=False, test_environment=True
             ).normalized.lower()

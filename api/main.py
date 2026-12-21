@@ -42,10 +42,61 @@ from schemas import (
     StudentView,
 )
 
+OPENAPI_TAGS = [
+    {
+        "name": "Authentication",
+        "description": "Register new student accounts, obtain 15-minute Bearer JWT tokens, and inspect the current authenticated user.",
+    },
+    {
+        "name": "Courses",
+        "description": "Browse, filter, sort, and like courses. Administrators can create, update, and delete courses.",
+    },
+    {
+        "name": "Lessons & Progress",
+        "description": "Manage course lessons, upload and stream MP4/WebM videos with HTTP Range support, and track student completion progress.",
+    },
+    {
+        "name": "Students & Enrollments",
+        "description": "Manage student profiles, enroll in or cancel courses, and view public enrollment statistics.",
+    },
+    {
+        "name": "Favorites",
+        "description": "Personal course shortlist for authenticated students.",
+    },
+    {
+        "name": "Catalog Assistant",
+        "description": "Semantic search, personalized course recommendations, and grounded Q&A (mock mode or live Gemini). Shared limit: 10 requests/min per user.",
+    },
+    {
+        "name": "Real-Time",
+        "description": "Issue short-lived single-use tickets to open the `/ws` WebSocket channel for live course counter updates.",
+    },
+    {
+        "name": "Analytics",
+        "description": "Administrator-only SQL aggregate statistics for enrollments, likes, and lesson completions.",
+    },
+    {
+        "name": "System",
+        "description": "Service health and database readiness checks.",
+    },
+]
+
+API_DESCRIPTION = (
+    "REST API for browsing courses, watching protected video lessons, tracking progress, "
+    "and using the catalog assistant.\n\n"
+    "- **Authentication:** Pass a 15-minute JWT via `Authorization: Bearer <token>`.\n"
+    "- **Errors:** All error responses follow RFC 9457 Problem Details (`application/problem+json`).\n"
+    "- **Pagination:** List endpoints accept `page` (from 1) and `page_size` (1–100) and return `X-Total-Count`.\n"
+    "- **GraphQL:** Available at `/graphql`."
+)
+
 app = problem.ProblemDetailsAPI(
-    title="Course Catalog",
+    title="Course Catalog API",
+    version="1.0.0",
+    description=API_DESCRIPTION,
+    openapi_tags=OPENAPI_TAGS,
     lifespan=events.lifespan,
-    docs_url=None if settings.production else "/docs",
+    docs_url=None,
     redoc_url=None if settings.production else "/redoc",
     openapi_url=None if settings.production else "/openapi.json",
     responses=problem.documentation(500),
@@ -86,6 +137,16 @@ app.include_router(insights.router)
 app.include_router(lessons.router)
 app.include_router(graphql_app, prefix="/graphql")
 
+if not settings.production:
+    from scalar_fastapi import get_scalar_api_reference
+
+    @app.get("/docs", include_in_schema=False)
+    def scalar_docs():
+        return get_scalar_api_reference(
+            openapi_url=app.openapi_url or "/openapi.json",
+            title=app.title,
+        )
+
 ObjectId = Annotated[int, Path(gt=0, le=2**63 - 1)]
 CourseId = Annotated[Slug, Path()]
 OptionalUser = Annotated[User | None, Depends(auth.get_optional_user)]
@@ -119,6 +180,7 @@ def course_detail(record, liked: bool) -> CourseDetail:
 @app.get(
     "/health",
     response_model=Health,
+    tags=["System"],
     summary="Check database availability",
     responses=problem.documentation(503),
 )
@@ -130,6 +192,7 @@ def read_health(db: SessionDep):
 @app.get(
     "/me",
     response_model=Identity,
+    tags=["Authentication"],
     summary="Read current identity",
     responses=problem.documentation(401, 503),
 )
@@ -140,6 +203,7 @@ def read_me(user: CurrentUser):
 @app.get(
     "/courses",
     response_model=list[CourseDetail],
+    tags=["Courses"],
     summary="List courses",
     responses=problem.documentation(422, 503),
 )
@@ -173,6 +237,7 @@ def list_courses(
 @app.get(
     "/courses/{id}",
     response_model=CourseDetail,
+    tags=["Courses"],
     summary="Read course",
     responses=problem.documentation(404, 422, 503),
 )
@@ -193,6 +258,7 @@ def get_course(
 @app.post(
     "/courses/{id}/like",
     response_model=CourseView,
+    tags=["Courses"],
     summary="Like course",
     responses=problem.documentation(401, 403, 404, 422, 503),
 )
@@ -203,6 +269,7 @@ def like_course(id: CourseId, db: SessionDep, user: CurrentUser):
 @app.delete(
     "/courses/{id}/like",
     response_model=CourseView,
+    tags=["Courses"],
     summary="Remove your like",
     responses=problem.documentation(401, 404, 422, 503),
 )
@@ -214,6 +281,7 @@ def unlike_course(id: CourseId, db: SessionDep, user: CurrentUser):
     "/courses",
     status_code=201,
     response_model=CourseView,
+    tags=["Courses"],
     summary="Create course",
     responses=problem.documentation(401, 403, 409, 422, 503),
 )
@@ -227,12 +295,13 @@ def create_course(data: CreateCourse, db: SessionDep, _: AdminUser):
 @app.put(
     "/courses/{id}",
     response_model=CourseView,
+    tags=["Courses"],
     summary="Update course",
     responses=problem.documentation(401, 403, 404, 422, 503),
 )
 def update_course(id: CourseId, data: CourseFields, db: SessionDep, _: AdminUser):
     result = course_view(services.update_course(db, id, data.model_dump()))
-    db.rollback()  # Release the read transaction before calling the embedding provider.
+    db.rollback()
     refresh_embedding(id)
     return result
 
@@ -240,6 +309,7 @@ def update_course(id: CourseId, data: CourseFields, db: SessionDep, _: AdminUser
 @app.delete(
     "/courses/{id}",
     status_code=204,
+    tags=["Courses"],
     summary="Delete course",
     responses=problem.documentation(401, 403, 404, 409, 422, 503),
 )
@@ -251,6 +321,7 @@ def delete_course(id: CourseId, db: SessionDep, _: AdminUser):
     "/students",
     status_code=201,
     response_model=StudentView,
+    tags=["Students & Enrollments"],
     summary="Create student",
     responses=problem.documentation(401, 403, 409, 422, 503),
 )
@@ -261,6 +332,7 @@ def create_student(data: StudentFields, db: SessionDep, _: AdminUser):
 @app.get(
     "/students/{id}",
     response_model=StudentView,
+    tags=["Students & Enrollments"],
     summary="Read student profile",
     responses=problem.documentation(401, 403, 404, 422, 503),
 )
@@ -272,6 +344,7 @@ def get_student(id: ObjectId, db: SessionDep, user: CurrentUser):
     "/enrollments",
     status_code=201,
     response_model=EnrollmentView,
+    tags=["Students & Enrollments"],
     summary="Enroll a student",
     responses=problem.documentation(401, 403, 404, 409, 422, 503),
 )
@@ -282,6 +355,7 @@ def create_enrollment(data: EnrollmentInput, db: SessionDep, user: CurrentUser):
 @app.delete(
     "/enrollments/{id}",
     status_code=204,
+    tags=["Students & Enrollments"],
     summary="Cancel enrollment",
     responses=problem.documentation(401, 403, 404, 422, 503),
 )
@@ -292,6 +366,7 @@ def cancel_enrollment(id: ObjectId, db: SessionDep, user: CurrentUser):
 @app.get(
     "/enrollments",
     response_model=list[EnrollmentDetail],
+    tags=["Students & Enrollments"],
     summary="List all enrollments",
     responses=problem.documentation(401, 403, 422, 503),
 )
@@ -302,6 +377,7 @@ def list_enrollments(db: SessionDep, _: AdminUser, pagination: Page):
 @app.get(
     "/students/{id}/enrollments",
     response_model=list[EnrollmentDetail],
+    tags=["Students & Enrollments"],
     summary="List a student's enrollments",
     responses=problem.documentation(401, 403, 404, 422, 503),
 )
@@ -320,6 +396,7 @@ def list_student_enrollments(
 @app.get(
     "/stats/courses",
     response_model=list[CourseStats],
+    tags=["Students & Enrollments"],
     summary="Read enrollment counts",
     responses=problem.documentation(422, 503),
 )
@@ -330,6 +407,7 @@ def course_stats(db: SessionDep, pagination: Page):
 @app.get(
     "/favorites",
     response_model=list[SavedCourse],
+    tags=["Favorites"],
     summary="List your saved courses",
     responses=problem.documentation(401, 403, 422, 503),
 )
@@ -343,6 +421,7 @@ def list_favorites(
 @app.put(
     "/favorites/{id}",
     status_code=204,
+    tags=["Favorites"],
     summary="Save a course to your favorites",
     responses=problem.documentation(401, 403, 404, 422, 503),
 )
@@ -353,6 +432,7 @@ def save_favorite(id: CourseId, db: SessionDep, user: CurrentUser):
 @app.delete(
     "/favorites/{id}",
     status_code=204,
+    tags=["Favorites"],
     summary="Remove a course from your favorites",
     responses=problem.documentation(401, 403, 404, 422, 503),
 )

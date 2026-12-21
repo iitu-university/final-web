@@ -1,5 +1,3 @@
-"""Count SQL statements executed while handling each HTTP request."""
-
 from contextvars import ContextVar
 
 from fastapi import FastAPI

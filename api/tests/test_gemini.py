@@ -1,5 +1,3 @@
-"""Exercise the real SDK against in-memory HTTP responses only."""
-
 import json
 import unittest
 from types import SimpleNamespace
@@ -51,7 +49,6 @@ class GeminiTests(unittest.TestCase):
         )
 
     def setUp(self) -> None:
-        # Do not read real keys or depend on the host's provider defaults.
         self.enterContext(
             patch.multiple(
                 settings,

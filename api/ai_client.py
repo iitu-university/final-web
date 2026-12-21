@@ -1,5 +1,3 @@
-"""Gemini requests for catalog advice and semantic search."""
-
 import logging
 import math
 from functools import lru_cache
@@ -53,7 +51,6 @@ def log_call(model: str, started: float, tokens_used: int) -> None:
 def request_json(
     prompt: str, context: str, user_input: str, *, response_schema: dict
 ) -> tuple[str, int]:
-    """Keep untrusted catalog fields and user input separate from instructions."""
     try:
         reply = client().models.generate_content(
             model=settings.chat_model,

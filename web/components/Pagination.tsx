@@ -34,7 +34,6 @@ export function Pagination({
     if (n > 1) params.set(param, String(n));
     return path + (params.size ? "?" + params.toString() : "") + anchor;
   }
-  // Removing the final item of a page can reduce the page count.
   if (page > pages) redirect(href(pages));
   if (pages === 1) return null;
   return (

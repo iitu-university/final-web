@@ -1,5 +1,3 @@
-"""Validate catalog data and normalize existing email addresses."""
-
 from alembic import op
 
 revision = "0004"

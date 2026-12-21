@@ -1,5 +1,3 @@
-"""VID-01: keep legacy clips offline and accept only MP4 and WebM."""
-
 from alembic import op
 import sqlalchemy as sa
 

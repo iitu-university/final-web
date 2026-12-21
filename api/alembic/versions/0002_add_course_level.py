@@ -1,11 +1,3 @@
-"""add course level
-
-Revision ID: 0002
-Revises: 0001
-Create Date: 2026-10-29 22:39:11.803203
-
-"""
-
 from typing import Sequence, Union
 
 from alembic import op
@@ -19,7 +11,6 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    """Upgrade schema."""
     op.add_column("courses", sa.Column("level", sa.Text(), nullable=True))
     op.execute(
         "UPDATE courses SET level = CASE WHEN is_elective "
@@ -29,5 +20,4 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Downgrade schema."""
     op.drop_column("courses", "level")

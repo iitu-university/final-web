@@ -1,5 +1,3 @@
-"""Track one like per account and discard unattributed counts."""
-
 from alembic import op
 import sqlalchemy as sa
 

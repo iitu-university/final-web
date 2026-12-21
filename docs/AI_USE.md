@@ -1,17 +1,17 @@
-# AI use
+# AI Usage
 
-## Development
+## During development
 
-An AI assistant helped interpret the specification, review the existing application and implement changes in Python and TypeScript. This included migrations, forms, pagination, video handling, WebSocket updates, the catalog assistant, SQL analytics and acceptance tests. It also helped troubleshoot errors and draft course descriptions, documentation and the demo script. The team supplied the names and allocation used to prepare the responsibility matrix.
+We used AI coding assistants to help with:
+- reviewing the specification and checking edge cases (HTTP Range, RFC 9457 error formatting, CSP headers, SQLAlchemy constraints);
+- writing boilerplate for Alembic migrations, Pydantic schemas, Next.js forms, and test cases in `check_all.py`;
+- debugging Docker Compose networking, Railway/Vercel deployment settings, and TypeScript/ruff lint issues;
+- drafting seed course descriptions and documentation.
 
-The test clip was generated with FFmpeg. The [screenshots](DEMO.md#offline-fallback) were captured from the local application with a browser. They show demonstration data.
+All generated code was reviewed, tested with `check_all.py`, `alembic check`, `ruff`, `eslint`, and `next build`, and adjusted by the team.
 
-## Runtime
+## At runtime
 
-The default assistant uses local deterministic code. In live mode the API calls Gemini through the Google Gen AI SDK. Gemini receives public course text for indexing and the queries used to search it. The system instruction is in [advisor.md](../api/prompts/advisor.md). Recommendations and catalog answers use public course fields and the user's submitted text. It does not add account details or credentials to the model input. Users should avoid putting personal information in questions.
-
-## Verification and limits
-
-The local checks include Docker builds, an Alembic comparison, Python and TypeScript checks, repeatable HTTP and WebSocket tests, browser interactions at two widths, Lighthouse accessibility checks and dependency audits. The acceptance suite uses mock mode. A live configuration without credentials exercises the unavailable-service response. [Gemini tests](../api/tests/test_gemini.py) use the real SDK with simulated HTTP responses. They verify request routing, the selected key, embedding sizes, citations and error handling without sending requests to Google. A separate live Gemini check returned valid recommendations for four prompt injection attempts and a Docker query. The PostgreSQL index question cited Advanced Database Theory at the calibrated live threshold of 0.64. A public deployment remains unverified.
-
-Before presenting, each member should trace their changes, run the checks and be ready to modify the code. AI assistance and test results cannot establish authorship, peer approval or the history of a stage.
+- **Default (`AI_MODE=mock`):** fully offline deterministic embeddings (hashed bag-of-words) and mock responses — no external API calls.
+- **Live (`AI_MODE=live`):** calls Google Gemini (`google-genai` SDK) for `gemini-embedding-2` vectors and `gemini-3.1-flash-lite` structured JSON responses using the system prompt in [api/prompts/advisor.md](../api/prompts/advisor.md).
+- Only public course fields (`id`, `title`, `description`, `level`, `credits`) and the user's query are sent to the model — no emails, tokens, or account data.

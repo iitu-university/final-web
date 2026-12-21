@@ -1,5 +1,3 @@
-"""Login and authentication dependencies for REST and GraphQL."""
-
 from typing import Annotated
 from urllib.parse import parse_qs
 
@@ -20,7 +18,7 @@ from security import create_access_token, read_access_token
 
 SessionDep = Annotated[Session, Depends(get_db)]
 bearer = HTTPBearer(auto_error=False)
-router = APIRouter(prefix="/auth", tags=["auth"])
+router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
 def token_response(user, response):

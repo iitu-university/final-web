@@ -1,5 +1,3 @@
-"""Password hashing and access tokens, independent of HTTP."""
-
 from datetime import datetime, timedelta, timezone
 
 import jwt
@@ -9,7 +7,7 @@ from config import settings
 
 ALGORITHM = "HS256"
 ISSUER = "course-catalog-api"
-MAX_USER_ID = 2**63 - 1  # PostgreSQL bigint
+MAX_USER_ID = 2**63 - 1
 
 password_hash = PasswordHash.recommended()
 DUMMY_HASH = password_hash.hash("not-a-real-password")

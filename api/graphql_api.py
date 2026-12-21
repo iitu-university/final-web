@@ -1,5 +1,3 @@
-"""Strawberry GraphQL schema sharing the REST services and database."""
-
 from collections import defaultdict
 import logging
 from datetime import datetime
@@ -46,13 +44,11 @@ def parse_id(value: strawberry.ID) -> int:
 
 
 def should_mask(error: GraphQLError) -> bool:
-    """Keep query validation and deliberate GraphQLErrors visible; hide crashes."""
     original = error.original_error
     return original is not None and not isinstance(original, GraphQLError)
 
 
 def grouped_loader(db: Session, column, page: int, limit: int) -> DataLoader:
-    """Apply a separate SQL window to each parent in a single batch."""
     model = column.class_
     offset = (page - 1) * check_limit(limit, page)
 
