@@ -108,6 +108,6 @@ Vectors are stored in `course_embeddings` (`model`, SHA-256 `content_hash` of `t
 
 ## Additional libraries & known limitations
 
-Extra libraries beyond the starter template: `google-genai` (Gemini SDK), `httpx2` (SDK transport), `websockets` (WS server/tests), `anyio` (async file I/O), `class-variance-authority`, `clsx`, `tailwind-merge` (UI components).
+Extra libraries beyond the starter template: `google-genai` (Gemini SDK), `httpx2` (SDK transport), `scalar-fastapi` (Scalar API Reference at `/docs` in development), `websockets` (WS server/tests), `anyio` (async file I/O), `class-variance-authority`, `clsx`, `tailwind-merge` (UI components).
 
 Out of scope (per specification section 2): email verification, password reset, 2FA, refresh tokens / JWT revocation (tokens expire in 15 min), multi-instance API deployment, video transcoding / HLS / CDN, payments, emails, i18n, mobile app. Public HTTPS deployment runs on Vercel (`https://final-web-gray.vercel.app`) and Railway (`https://final-web-production.up.railway.app`).

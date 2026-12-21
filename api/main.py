@@ -45,7 +45,7 @@ from schemas import (
 app = problem.ProblemDetailsAPI(
     title="Course Catalog",
     lifespan=events.lifespan,
-    docs_url=None if settings.production else "/docs",
+    docs_url=None,
     redoc_url=None if settings.production else "/redoc",
     openapi_url=None if settings.production else "/openapi.json",
     responses=problem.documentation(500),
@@ -85,6 +85,16 @@ app.include_router(assistant.router)
 app.include_router(insights.router)
 app.include_router(lessons.router)
 app.include_router(graphql_app, prefix="/graphql")
+
+if not settings.production:
+    from scalar_fastapi import get_scalar_api_reference
+
+    @app.get("/docs", include_in_schema=False)
+    def scalar_docs():
+        return get_scalar_api_reference(
+            openapi_url=app.openapi_url or "/openapi.json",
+            title=app.title,
+        )
 
 ObjectId = Annotated[int, Path(gt=0, le=2**63 - 1)]
 CourseId = Annotated[Slug, Path()]
