@@ -113,7 +113,6 @@ def list_lessons(
     if around_id is None:
         statement = pagination.query(db, query)
     else:
-        # Locate the player within the visible outline, including at page boundaries.
         ranked = query.with_only_columns(
             Lesson.id,
             func.row_number().over(order_by=(Lesson.position, Lesson.id)).label("n"),
@@ -233,7 +232,6 @@ def video_type(header: bytes) -> str:
 )
 async def upload_video(id: LessonId, request: Request, db: SessionDep, _: AdminUser):
     lesson = get_lesson(db, id)
-    # Release the transaction before waiting for the incoming stream.
     course_id = lesson.course_id
     db.rollback()
     limit = settings.max_video_mb * 1024 * 1024

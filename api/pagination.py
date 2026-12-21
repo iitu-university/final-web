@@ -1,5 +1,3 @@
-"""API-02: return an ordered page and the count before slicing."""
-
 from typing import Annotated
 
 from fastapi import Depends, Query, Response

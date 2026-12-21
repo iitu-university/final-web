@@ -1,5 +1,3 @@
-"""AI-05. Rebuild only missing or stale vectors. Safe to run repeatedly."""
-
 from sqlalchemy import select
 from db import SessionLocal
 from embeddings import index_course

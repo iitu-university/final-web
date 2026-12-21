@@ -186,7 +186,6 @@ class CourseEmbedding(Base):
 
 
 class DemoSeed(Base):
-    """Keep deleted or edited sample data from reappearing after a restart."""
 
     __tablename__ = "demo_seeds"
     name: Mapped[str] = mapped_column(primary_key=True)

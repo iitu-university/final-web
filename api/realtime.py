@@ -1,5 +1,3 @@
-"""RT-01–03: single-use socket tickets and a read-only course event channel."""
-
 import asyncio
 import json
 import secrets

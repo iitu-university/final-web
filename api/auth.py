@@ -1,5 +1,3 @@
-"""Login and authentication dependencies for REST and GraphQL."""
-
 from typing import Annotated
 from urllib.parse import parse_qs
 

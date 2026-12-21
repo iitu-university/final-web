@@ -1,11 +1,3 @@
-"""create catalog tables
-
-Revision ID: 0001
-Revises:
-Create Date: 2026-10-29 22:37:47.957166
-
-"""
-
 from typing import Sequence, Union
 
 from alembic import op
@@ -19,7 +11,6 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    """Upgrade schema."""
     op.create_table(
         "courses",
         sa.Column("id", sa.Text(), nullable=False),
@@ -77,7 +68,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Downgrade schema."""
     op.drop_index(op.f("enrollments_student_id_idx"), table_name="enrollments")
     op.drop_table("enrollments")
     op.drop_table("students")

@@ -465,7 +465,6 @@ class Progress:
 
 
 def progress_by_enrollment(db, enrollment_ids):
-    """One statement for all students/courses, including empty or draft-only courses."""
     rows = db.execute(
         select(Enrollment.id, Lesson.id, LessonProgress.completed_at)
         .join(Lesson, Lesson.course_id == Enrollment.course_id)
@@ -574,7 +573,6 @@ def set_favorite(db, user, course_id, saved):
 
 
 class UserRateLimit:
-    """Rolling one-minute window shared by all assistant routes in this process."""
 
     def __init__(self, limit):
         self.limit = limit

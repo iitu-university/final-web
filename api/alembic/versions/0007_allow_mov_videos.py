@@ -1,5 +1,3 @@
-"""Allow QuickTime MOV lesson videos."""
-
 from alembic import op
 
 revision = "0007"

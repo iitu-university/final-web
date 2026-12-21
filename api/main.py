@@ -301,7 +301,7 @@ def create_course(data: CreateCourse, db: SessionDep, _: AdminUser):
 )
 def update_course(id: CourseId, data: CourseFields, db: SessionDep, _: AdminUser):
     result = course_view(services.update_course(db, id, data.model_dump()))
-    db.rollback()  # Release the read transaction before calling the embedding provider.
+    db.rollback()
     refresh_embedding(id)
     return result
 

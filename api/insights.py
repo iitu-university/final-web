@@ -1,5 +1,3 @@
-"""Admin analytics. All counts and rankings are computed in PostgreSQL."""
-
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Response

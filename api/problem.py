@@ -23,7 +23,6 @@ logger.setLevel(logging.INFO)
 logger.propagate = False
 logger.addHandler(logging.StreamHandler(sys.stdout))
 
-# Uvicorn's websocket handshakes are logged independently of --no-access-log.
 logging.getLogger("uvicorn.error").addFilter(
     lambda record: "ticket=" not in record.getMessage()
 )
