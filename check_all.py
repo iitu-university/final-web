@@ -1549,7 +1549,9 @@ def run(checks, api, web):
             and "frame-ancestors 'none'" in csp
             and response.headers.get("x-content-type-options") == "nosniff"
             and response.headers.get("referrer-policy")
-            == "strict-origin-when-cross-origin",
+            == "strict-origin-when-cross-origin"
+            and "camera=()" in response.headers.get("permissions-policy", "")
+            and response.headers.get("cross-origin-opener-policy") == "same-origin",
             response.status_code,
         )
     icon = web.get("/favicon.ico")

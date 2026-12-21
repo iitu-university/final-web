@@ -2,6 +2,15 @@ import { NextResponse, type NextRequest } from "next/server";
 import { loginPath } from "@/lib/redirect";
 import { SESSION_COOKIE } from "@/lib/session-cookie";
 
+const permissionsPolicy = [
+  "camera=()",
+  "microphone=()",
+  "geolocation=()",
+  "payment=()",
+  "usb=()",
+  "browsing-topics=()",
+].join(", ");
+
 export function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const isDev = process.env.NODE_ENV === "development";
@@ -41,6 +50,9 @@ export function proxy(request: NextRequest) {
   response.headers.set("Content-Security-Policy", csp);
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  // The site never needs these browser features; the video player keeps fullscreen.
+  response.headers.set("Permissions-Policy", permissionsPolicy);
+  response.headers.set("Cross-Origin-Opener-Policy", "same-origin");
   if (production)
     response.headers.set("Strict-Transport-Security", "max-age=31536000");
   return response;
