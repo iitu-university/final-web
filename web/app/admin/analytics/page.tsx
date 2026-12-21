@@ -41,6 +41,34 @@ function Ranking({ title, items }: { title: string; items: Count[] }) {
   );
 }
 
+function sumCounts(items: Count[]) {
+  return items.reduce((sum, item) => sum + item.count, 0);
+}
+
+function Stat({
+  label,
+  value,
+  detail,
+}: {
+  label: string;
+  value: number | string;
+  detail?: string;
+}) {
+  return (
+    <div className="surface p-4">
+      <dt className="text-sm text-[var(--muted-foreground)]">{label}</dt>
+      <dd className="mt-2 text-2xl font-semibold tabular-nums">
+        {value}
+        {detail && (
+          <span className="ml-2 text-sm font-normal text-[var(--muted-foreground)]">
+            {detail}
+          </span>
+        )}
+      </dd>
+    </div>
+  );
+}
+
 export default async function AnalyticsPage({
   searchParams,
 }: {
@@ -59,6 +87,12 @@ export default async function AnalyticsPage({
   const { byDay, byCourse, mostLiked, mostCompleted }: Analytics =
     await response.json();
   const max = Math.max(1, ...byDay.map((day) => day.count));
+  const total = sumCounts(byDay);
+  const lastWeek = sumCounts(byDay.slice(-7));
+  const busiest = byDay.reduce<Count | undefined>(
+    (best, day) => (day.count > (best?.count ?? 0) ? day : best),
+    undefined,
+  );
   return (
     <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
       <Link className="text-link text-sm" href="/admin/courses">
@@ -72,6 +106,15 @@ export default async function AnalyticsPage({
         <p className="mt-1 text-sm text-[var(--muted-foreground)]">
           Last 30 days · UTC
         </p>
+        <dl className="mt-5 grid gap-3 sm:grid-cols-3">
+          <Stat label="Total · 30 days" value={total} />
+          <Stat label="Last 7 days" value={lastWeek} />
+          <Stat
+            label="Busiest day"
+            value={busiest ? busiest.count : "—"}
+            detail={busiest?.label}
+          />
+        </dl>
         <svg
           viewBox="0 0 600 110"
           className="mt-5 w-full text-[var(--accent-text)]"
