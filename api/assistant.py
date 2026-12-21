@@ -37,7 +37,7 @@ from problem import Problem, documentation
 from schemas import Slug, WireModel
 from services import ServiceError, assistant_limit
 
-router = APIRouter(tags=["catalog assistant"])
+router = APIRouter(tags=["Catalog Assistant"])
 logger = logging.getLogger("uvicorn.error")
 PROMPT = (Path(__file__).parent / "prompts" / "advisor.md").read_text()
 NO_MATCH = "There are no suitable courses in the catalog"

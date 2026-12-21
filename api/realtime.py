@@ -13,7 +13,7 @@ from config import settings
 from events import clients
 from problem import documentation
 
-router = APIRouter(tags=["real time"])
+router = APIRouter(tags=["Real-Time"])
 tickets: dict[str, tuple[int, float]] = {}
 
 

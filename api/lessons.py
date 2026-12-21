@@ -27,7 +27,7 @@ from schemas import (
 from services import ServiceError, lock_course
 from video_storage import logger, remove_video, video_path
 
-router = APIRouter(tags=["lessons"])
+router = APIRouter(tags=["Lessons & Progress"])
 CourseId = Annotated[Slug, Path()]
 LessonId = Annotated[int, Path(gt=0, le=2**63 - 1)]
 OptionalUser = Annotated[User | None, Depends(get_optional_user)]

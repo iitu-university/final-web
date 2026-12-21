@@ -11,7 +11,7 @@ from pagination import Page
 from problem import documentation
 from schemas import WireModel
 
-router = APIRouter(tags=["analytics"])
+router = APIRouter(tags=["Analytics"])
 
 
 class Count(WireModel):
