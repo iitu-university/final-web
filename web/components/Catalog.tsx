@@ -28,10 +28,12 @@ export function Catalog({
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
   const requestId = useRef(0);
+  const requestedPage = useRef(1);
   const likesDuringLoad = useRef(new Map<string, CourseLike>());
 
   async function load(nextFilters: Filters, nextPage: number) {
     const current = ++requestId.current;
+    requestedPage.current = nextPage;
     likesDuringLoad.current.clear();
     setPending(true);
     setFailed(false);
@@ -142,7 +144,7 @@ export function Catalog({
           <Button
             className="mt-3"
             variant="outline"
-            onClick={() => load(filters, 1)}
+            onClick={() => load(filters, requestedPage.current)}
           >
             Try again
           </Button>
@@ -161,7 +163,21 @@ export function Catalog({
               ))}
             </div>
           ) : (
-            <p>No matching courses. Try changing the filters.</p>
+            <div>
+              <p>No matching courses. Try changing the filters.</p>
+              {(filters.level || filters.elective) && (
+                <Button
+                  className="mt-3"
+                  variant="outline"
+                  onClick={() => {
+                    setFilters(defaults);
+                    void load(defaults, 1);
+                  }}
+                >
+                  Clear filters
+                </Button>
+              )}
+            </div>
           )}
           {pageCount > 1 && (
             <nav
